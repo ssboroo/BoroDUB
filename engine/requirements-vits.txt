@@ -1,4 +1,5 @@
 # Coqui TTS 0.22 supports Python 3.11; isolated from the F5-TTS runtime.
+numpy==1.26.4
 TTS==0.22.0
 torch==2.1.0+cpu
 torchaudio==2.1.0+cpu
