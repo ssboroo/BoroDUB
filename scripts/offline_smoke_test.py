@@ -21,7 +21,7 @@ def main():
     ff=root/"ffmpeg/bin/ffmpeg.exe"; fp=root/"ffmpeg/bin/ffprobe.exe"
     ollama=root/"ollama/ollama.exe"; models=root/"ollama/models"
     core=root/"python/python.exe"; vits_py=root/"python-vits/python.exe"
-    asr=root/"models/asr/faster-whisper-base"; vits=root/"models/vits"
+    asr=root/"models/asr/faster-whisper-tiny"; vits=root/"models/vits"
     results=[]
     def ck(name,ok,detail=""):
         results.append({"name":name,"passed":bool(ok),"detail":str(detail)[:1400]})
@@ -39,7 +39,7 @@ def main():
             ck(name,p.returncode==0,(p.stdout+p.stderr)[-1000:])
     ck("asr-model",asr.is_dir() and (asr/"model.bin").is_file(),asr)
     ck("vits-model",all((vits/x).is_file() for x in ("best_model.pth","config.json","speakers.pth")),vits)
-    ck("translation-model",(models/"manifests/registry.ollama.ai/library/qwen2.5/1.5b").is_file()
+    ck("translation-model",(models/"manifests/registry.ollama.ai/library/qwen2.5/0.5b").is_file()
        and (models/"blobs").is_dir() and any((models/"blobs").iterdir()),models)
     for rel in ("models/asr/LICENSE.txt","models/vits/LICENSE.txt","models/translation/LICENSE.txt","ollama/LICENSE.txt"):
         ck("license:"+rel,(root/rel).is_file(),rel)
@@ -67,7 +67,7 @@ def main():
             except Exception: time.sleep(1)
         ck("ollama-local-ready",ready,"loopback-only local service")
         if not ready: raise RuntimeError("Bundled Ollama did not become ready")
-        payload=json.dumps({"model":"qwen2.5:1.5b","prompt":"Translate into natural Khalkha Mongolian Cyrillic: Hello, how are you?","stream":False}).encode()
+        payload=json.dumps({"model":"qwen2.5:0.5b","prompt":"Translate into natural Khalkha Mongolian Cyrillic: Hello, how are you?","stream":False}).encode()
         req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=payload,headers={"Content-Type":"application/json"})
         with urllib.request.urlopen(req,timeout=300) as response: tr=json.loads(response.read().decode("utf-8"))
         ck("offline-qwen-inference",bool(tr.get("response","").strip()),tr.get("response",""))
@@ -79,7 +79,7 @@ def main():
         source_json=out/"source-transcript.json"
         source_json.write_text(json.dumps(trans,ensure_ascii=False,indent=2),encoding="utf-8")
         ck("offline-asr-inference",True,f'{len(trans["segments"])} segments; language={trans.get("language")}')
-        translated=worker_call(core,"translate",source_json,"--model","qwen2.5:1.5b",timeout=1800)
+        translated=worker_call(core,"translate",source_json,"--model","qwen2.5:0.5b",timeout=1800)
         ck("offline-translation-command",translated.returncode==0,(translated.stdout+translated.stderr)[-1200:])
         if translated.returncode: raise RuntimeError("Translation worker failed")
         rows=json.loads(translated.stdout).get("result",{}).get("segments",[])
