@@ -253,24 +253,56 @@ def synthesize_batch(engine: str, segments: list[dict[str, Any]], output_dir: st
     return {"generated": len(results), "items": results}
 
 
-def translate_ollama(segments: list[dict[str, Any]], model: str = "qwen2.5:7b",
+def translate_ollama(segments: list[dict[str, Any]], model: str = "qwen2.5:1.5b",
                      endpoint: str = "http://127.0.0.1:11434") -> list[dict[str, Any]]:
+    """Translate dialogue in short context windows; output remains one row per source segment."""
     import urllib.request
     if not endpoint.startswith(("http://127.0.0.1", "http://localhost", "http://[::1]")):
         raise RuntimeError("Зөвхөн local Ollama endpoint зөвшөөрнө.")
-    translated = []
-    for item in segments:
-        prompt = ("Translate the dialogue into natural spoken Mongolian (Khalkha Cyrillic). "
-                  "Preserve meaning, names, tone and speaker intent. Return only the translation.\n\n" + item["text"])
-        payload = json.dumps({"model": model, "prompt": prompt, "stream": False,
-                              "options": {"temperature": 0.2}}).encode()
+    translated: list[dict[str, Any]] = []
+    window_size = 6
+    for offset in range(0, len(segments), window_size):
+        window = segments[offset:offset + window_size]
+        source_rows = [{"id": i, "speaker": row.get("speaker") or "unknown",
+                        "time": [round(float(row.get("start", 0)), 2), round(float(row.get("end", 0)), 2)],
+                        "text": row.get("text", "")} for i, row in enumerate(window)]
+        prompt = (
+            "You are a senior Mongolian film dubbing adapter. Translate every dialogue line into "
+            "natural spoken Khalkha Mongolian in Cyrillic. This is a film, not a language exercise. "
+            "Use the whole batch as context; preserve plot meaning, subtext, humor, relationships, "
+            "names and each speaker's consistent voice. Do not translate literally when it sounds "
+            "unnatural. Prefer concise performable lines that fit the source timing. Never add facts. "
+            "Keep profanity and emotional force equivalent without making it harsher. "
+            "For each line also infer emotion from: neutral, joy, sadness, anger, fear, sarcasm, "
+            "surprise; and delivery from: normal, whisper, shout, crying, laughing. "
+            "Return valid JSON only, exactly as {\"translations\":[{\"id\":0,\"translation\":\"...\","
+            "\"emotion\":\"...\",\"delivery\":\"...\"}]}. Include every id once. "
+            "Do not include explanations or source-language text.\n\n"
+            + json.dumps({"dialogue": source_rows}, ensure_ascii=False)
+        )
+        payload = json.dumps({"model": model, "prompt": prompt, "stream": False, "format": "json",
+                              "options": {"temperature": 0.25, "num_ctx": 4096}}).encode("utf-8")
         req = urllib.request.Request(endpoint.rstrip("/") + "/api/generate", data=payload,
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=180) as response:
-            result = json.loads(response.read().decode("utf-8"))
-        translated.append({**item, "translation": result.get("response", "").strip()})
+        try:
+            with urllib.request.urlopen(req, timeout=300) as response:
+                result = json.loads(response.read().decode("utf-8"))
+            parsed = json.loads(result.get("response", "{}"))
+            rows = parsed.get("translations", [])
+            by_id = {int(row["id"]): row for row in rows if "id" in row}
+            if len(by_id) != len(window):
+                raise ValueError("translation response omitted one or more segment IDs")
+            for i, source in enumerate(window):
+                item = by_id[i]
+                text_out = str(item.get("translation", "")).strip()
+                if not text_out:
+                    raise ValueError(f"empty translation for segment {i}")
+                translated.append({**source, "translation": text_out,
+                                   "emotion": str(item.get("emotion", "neutral")),
+                                   "delivery": str(item.get("delivery", "normal"))})
+        except Exception as exc:
+            raise RuntimeError(f"Монгол орчуулгын багц {offset + 1}-{offset + len(window)} амжилтгүй: {exc}") from exc
     return translated
-
 
 def mix_audio(dialogue: str, output: str, music: str | None = None, effects: str | None = None,
               target_lufs: float = -16.0) -> dict[str, Any]:
@@ -402,7 +434,7 @@ def main() -> int:
     p = sub.add_parser("synthesize"); p.add_argument("engine", choices=["vits", "oron"]); p.add_argument("text"); p.add_argument("output"); p.add_argument("model_dir"); p.add_argument("--speaker", default="female")
     p = sub.add_parser("list-voices"); p.add_argument("model_dir")
     p = sub.add_parser("synthesize-batch"); p.add_argument("engine", choices=["vits", "oron"]); p.add_argument("segments_json"); p.add_argument("output_dir"); p.add_argument("model_dir"); p.add_argument("--speaker", default="female")
-    p = sub.add_parser("translate"); p.add_argument("transcript_json"); p.add_argument("--model", default="qwen2.5:7b")
+    p = sub.add_parser("translate"); p.add_argument("transcript_json"); p.add_argument("--model", default="qwen2.5:1.5b")
     p.add_argument("--endpoint", default="http://127.0.0.1:11434")
     args = parser.parse_args()
     try:
