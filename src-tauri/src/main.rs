@@ -175,7 +175,19 @@ async fn export_project(app: tauri::AppHandle, source: String, master_audio: Str
 }
 
 fn main() {
-    tauri::Builder::default().plugin(tauri_plugin_dialog::init())
+    tauri::Builder::default()
+        .setup(|app| {
+            if std::env::var_os("BORODUB_WORKER").is_none() {
+                if let Ok(resource_dir) = app.path().resource_dir() {
+                    let worker = resource_dir.join("engine").join("borodub_worker.py");
+                    if worker.is_file() {
+                        std::env::set_var("BORODUB_WORKER", worker);
+                    }
+                }
+            }
+            Ok(())
+        })
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![app_health, probe_media, process_media, translate_transcript, synthesize_segment, synthesize_batch, render_dialogue, make_subtitles, mix_master, export_project])
         .run(tauri::generate_context!()).expect("error while running BoroDUB desktop application");
 }
