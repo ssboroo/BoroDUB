@@ -85,7 +85,7 @@ def validate(source):
  diar=source/"models/diarization"
  if diar.exists() and not (diar/"LICENSE.txt").is_file():
   errors.append("Imported diarization pack requires LICENSE.txt and provenance")
- files=[{"path":p.relative_to(source).as_posix(),"sha256":digest(p),"size":p.stat().st_size} for p in sorted(source.rglob("*")) if p.is_file()]
+ files=[{"path":p.relative_to(source).as_posix(),"sha256":digest(p),"size":p.stat().st_size} for p in sorted(source.rglob("*")) if p.is_file() and p.name != "SHA256SUMS.json"]
  return errors,{"schema_version":1,"files":files}
 def main():
  ap=argparse.ArgumentParser(); ap.add_argument("--source",type=Path,default=ROOT/"offline-runtime"); ap.add_argument("--dest",type=Path,default=ROOT/"src-tauri/offline-runtime"); ap.add_argument("--validate-only",action="store_true"); a=ap.parse_args()
