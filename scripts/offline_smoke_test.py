@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Post-install offline runtime smoke test. Run with networking disconnected."""
 from __future__ import annotations
-import argparse,json,os,subprocess,tempfile
+import argparse,json,os,subprocess,tempfile,time,urllib.request
 from pathlib import Path
 def run(cmd,env):
  return subprocess.run(cmd,env=env,capture_output=True,text=True,timeout=180)
@@ -23,12 +23,37 @@ def main():
   with tempfile.TemporaryDirectory(prefix="borodub-offline-") as td:
    wav=Path(td)/"tone.wav"; g=run([str(ff),"-hide_banner","-loglevel","error","-y","-f","lavfi","-i","sine=frequency=440:duration=1","-ar","16000","-ac","1",str(wav)],env); ck("ffmpeg-audio-generation",g.returncode==0,g.stderr[-500:])
    q=run([str(fp),"-v","error","-show_entries","format=duration","-of","json",str(wav)],env); ck("ffprobe-audio-inspection",q.returncode==0 and "duration" in q.stdout,q.stdout[-400:]+q.stderr[-400:])
- for n,p in [("asr-model",root/"models/asr/faster-whisper-small"),("vits-model",root/"models/vits"),("oron-model",root/"models/oron"),("translation-model-manifest",root/"models/translation/manifest.json")]:
-  ok=p.is_file() if p.is_file() else p.is_dir()
-  if n=="vits-model": ok=all((p/x).is_file() for x in ("best_model.pth","config.json","speakers.pth"))
-  if n=="oron-model": ok=all((p/x).is_file() for x in ("model.safetensors","vocab.txt")) and (p/"vocos-mel-24khz").is_dir()
-  ck(n,ok,"required offline model payload")
+ asr=root/"models/asr/faster-whisper-small"; vits=root/"models/vits"; oron=root/"models/oron"
+ trmeta=root/"models/translation/manifest.json"
+ qwen_manifest=root/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b"
+ ck("asr-model",asr.is_dir(),"local faster-whisper model")
+ ck("vits-model",all((vits/x).is_file() for x in ("best_model.pth","config.json","speakers.pth")),"local Mongolian VITS")
+ ck("oron-model",all((oron/x).is_file() for x in ("model.safetensors","vocab.txt")) and (oron/"vocos-mel-24khz").is_dir(),"OronTTS plus Vocos")
+ ck("translation-model-manifest",trmeta.is_file() and qwen_manifest.is_file(),"Ollama Qwen2.5 7B model manifest")
+ ck("translation-model-blobs",(root/"ollama/models/blobs").is_dir() and any((root/"ollama/models/blobs").iterdir()),"local Ollama model blobs")
  ck("diarization-import-slot",(root/"models/diarization").is_dir(),"optional user-imported model")
+ # Run an actual local translation request. No external host is used.
+ if ollama.is_file() and qwen_manifest.is_file():
+  ollama_env=os.environ.copy(); ollama_env.update({"OLLAMA_HOST":"127.0.0.1:11434","OLLAMA_MODELS":str(root/"ollama/models")})
+  proc=None
+  try:
+   proc=subprocess.Popen([str(ollama),"serve"],env=ollama_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+   ready=False
+   for _ in range(90):
+    try:
+     with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=2) as response:
+      ready=response.status==200
+     if ready: break
+    except Exception: time.sleep(1)
+   if ready:
+    payload=json.dumps({"model":"qwen2.5:7b","prompt":"Translate into Mongolian: Hello, how are you?","stream":False}).encode()
+    req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=payload,headers={"Content-Type":"application/json"})
+    with urllib.request.urlopen(req,timeout=240) as response: data=json.loads(response.read().decode("utf-8"))
+    ck("offline-translation-inference",bool(data.get("response","").strip()),"Qwen2.5 7B local inference")
+   else: ck("offline-translation-inference",False,"Ollama did not become ready")
+  except Exception as e: ck("offline-translation-inference",False,str(e))
+  finally:
+   if proc and proc.poll() is None: proc.terminate()
  report={"release_ready":all(x["passed"] for x in results if x["name"]!="diarization-import-slot"),"checks":results}; print(json.dumps(report,indent=2))
  return 0 if report["release_ready"] else 1
 if __name__=="__main__": raise SystemExit(main())
