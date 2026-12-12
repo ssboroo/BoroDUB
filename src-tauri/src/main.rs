@@ -12,6 +12,7 @@ fn app_health() -> serde_json::Value {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![app_health])
         .run(tauri::generate_context!())
         .expect("error while running BoroDUB desktop application");
