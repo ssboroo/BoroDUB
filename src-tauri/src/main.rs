@@ -116,8 +116,66 @@ async fn synthesize_batch(app: tauri::AppHandle, engine: String, segments: Vec<s
     }).await.map_err(|e| format!("Batch TTS worker task алдаа: {e}"))?
 }
 
+
+#[tauri::command]
+async fn render_dialogue(app: tauri::AppHandle, segments: Vec<serde_json::Value>) -> Result<serde_json::Value, String> {
+    let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
+    let project = app_data.join("projects").join("current");
+    let json_path = project.join("segments-render.json");
+    let output_path = project.join("audio").join("dialogue-stem.wav");
+    let json = serde_json::to_vec(&segments).map_err(|e| format!("Segment JSON алдаа: {e}"))?;
+    std::fs::create_dir_all(&project).map_err(|e| format!("Project хавтас үүсгэхэд алдаа: {e}"))?;
+    std::fs::write(&json_path, json).map_err(|e| format!("Segment JSON хадгалахад алдаа: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let input = json_path.to_string_lossy().to_string();
+        let output = output_path.to_string_lossy().to_string();
+        call_worker(&["render-dialogue", &input, &output])
+    }).await.map_err(|e| format!("Dialogue render task алдаа: {e}"))?
+}
+
+#[tauri::command]
+async fn make_subtitles(app: tauri::AppHandle, segments: Vec<serde_json::Value>) -> Result<serde_json::Value, String> {
+    let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
+    let project = app_data.join("projects").join("current");
+    let json_path = project.join("segments-render.json");
+    let output_path = project.join("renders").join("mongolian.srt");
+    let json = serde_json::to_vec(&segments).map_err(|e| format!("Segment JSON алдаа: {e}"))?;
+    std::fs::create_dir_all(&project).map_err(|e| format!("Project хавтас үүсгэхэд алдаа: {e}"))?;
+    std::fs::write(&json_path, json).map_err(|e| format!("Segment JSON хадгалахад алдаа: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let input = json_path.to_string_lossy().to_string();
+        let output = output_path.to_string_lossy().to_string();
+        call_worker(&["make-srt", &input, &output])
+    }).await.map_err(|e| format!("Subtitle task алдаа: {e}"))?
+}
+
+#[tauri::command]
+async fn mix_master(app: tauri::AppHandle, dialogue: String, music: Option<String>, effects: Option<String>) -> Result<serde_json::Value, String> {
+    let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
+    let output_path = app_data.join("projects").join("current").join("audio").join("master-24bit-48k.wav");
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut args = vec!["mix".to_string(), dialogue, output_path.to_string_lossy().to_string()];
+        if let Some(path) = music { args.push("--music".into()); args.push(path); }
+        if let Some(path) = effects { args.push("--effects".into()); args.push(path); }
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        call_worker(&refs)
+    }).await.map_err(|e| format!("Audio mastering task алдаа: {e}"))?
+}
+
+#[tauri::command]
+async fn export_project(app: tauri::AppHandle, source: String, master_audio: String, subtitles: Option<String>) -> Result<serde_json::Value, String> {
+    let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
+    let output_path = app_data.join("projects").join("current").join("renders").join("borodub-final.mp4");
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut args = vec!["export".to_string(), source, master_audio, output_path.to_string_lossy().to_string()];
+        if let Some(path) = subtitles { args.push("--subtitles".into()); args.push(path); }
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        call_worker(&refs)
+    }).await.map_err(|e| format!("MP4 export task алдаа: {e}"))?
+}
+
 fn main() {
     tauri::Builder::default().plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![app_health, probe_media, process_media, translate_transcript, synthesize_segment, synthesize_batch])
+        .invoke_handler(tauri::generate_handler![app_health, probe_media, process_media, translate_transcript, synthesize_segment, synthesize_batch, render_dialogue, make_subtitles, mix_master, export_project])
         .run(tauri::generate_context!()).expect("error while running BoroDUB desktop application");
 }
