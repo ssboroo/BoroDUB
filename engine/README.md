@@ -8,10 +8,10 @@ The Python worker is a separate local process. It does not download models impli
 - Optional ASR pack: install engine/requirements-asr.txt and place a CTranslate2 faster-whisper model directory at %APPDATA%/studio.rainy.borodub/models/asr/faster-whisper-small.
 - Optional diarization pack: install engine/requirements-diarization.txt and place an accepted local pyannote model at %APPDATA%/studio.rainy.borodub/models/pyannote/speaker-diarization-community-1.
 - Optional translation: install Ollama and pre-download a suitable local model. The worker accepts loopback endpoints only.
-- Optional VITS: isolated Python 3.10/3.11 runtime, engine/requirements-vits.txt, and local best_model.pth/config.json/speakers.pth under the VITS model folder.
-- Optional OronTTS: Python 3.12, engine/requirements-oron.txt, model.safetensors, vocab.txt, male/female WAV+TXT references and a local Vocos vocoder folder.
+- Optional VITS: isolated Python 3.10/3.11 runtime set in BORODUB_PYTHON_VITS, engine/requirements-vits.txt, and local best_model.pth/config.json/speakers.pth under %APPDATA%/studio.rainy.borodub/models/vits.
+- Optional OronTTS: Python 3.12 set in BORODUB_PYTHON_ORON, engine/requirements-oron.txt, model.safetensors, vocab.txt, male/female WAV+TXT references and a local Vocos vocoder folder under %APPDATA%/studio.rainy.borodub/models/oron.
 
-## Commands
+## Pinned model revisions\n- Mongolian VITS: `Bokhbat/mongolian-vits-tts` revision `61ec0fb022be472719954a2ee29949da33c32cfd`; checkpoint SHA-256 `3b58dc4f2481a9338a0679e9bb15c22d5c5ad785deb270796cc4abe7f58f47b4`.\n- OronTTS: `btsee/oron-tts` revision `86946b23a59753dc6a074f59a81dc717b4d18535`; model.safetensors SHA-256 `7c5c9f86c92ef22d62e9ca8e3d169e6f15c48d15f8fc7c517590091347d8997a`. Attribution and speaker-consent limits apply.\n\n## Commands
 ```powershell
 python engine/borodub_worker.py probe "D:\Media\film.mp4"
 python engine/borodub_worker.py process "D:\Media\film.mp4" ".borodub\artifacts"
