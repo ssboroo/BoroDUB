@@ -32,3 +32,14 @@ jobs:
       - run: npm install
       - run: npm run build
       - run: cargo check --manifest-path src-tauri/Cargo.toml
+
+  media-acceptance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: python -m py_compile engine/borodub_worker.py scripts/benchmark_voice_samples.py scripts/acceptance_media.py
+      - run: python scripts/acceptance_media.py --out .borodub-acceptance
