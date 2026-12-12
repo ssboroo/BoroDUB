@@ -25,7 +25,7 @@ def validate(source):
   for module in packages:
    if not (site/module).exists() and not list(site.glob(module+"-*.dist-info")):
     errors.append(runtime+": missing package "+module)
- asr=source/"models/asr/faster-whisper-base"
+ asr=source/"models/asr/faster-whisper-tiny"
  for rel in ("model.bin","config.json","tokenizer.json","vocabulary.txt"):
   if not (asr/rel).is_file(): errors.append("ASR model file missing: "+str(asr/rel))
  model_lock=source/"models/model-lock.json"
@@ -55,10 +55,10 @@ def validate(source):
    meta=json.loads(translation.read_text(encoding="utf-8"))
    for key in ("model","tag","digest","license","source"):
     if not meta.get(key): errors.append("Translation manifest missing field: "+key)
-   if meta.get("model")!="qwen2.5" or meta.get("tag")!="1.5b":
-    errors.append("Bundled translation model must match worker default qwen2.5:1.5b")
-   manifest=source/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/1.5b"
-   if not manifest.is_file(): errors.append("Qwen2.5 1.5B Ollama manifest missing")
+   if meta.get("model")!="qwen2.5" or meta.get("tag")!="0.5b":
+    errors.append("Bundled translation model must match worker default qwen2.5:0.5b")
+   manifest=source/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/0.5b"
+   if not manifest.is_file(): errors.append("Qwen2.5 0.5B Ollama manifest missing")
    else:
     om=json.loads(manifest.read_text(encoding="utf-8"))
     for layer in [om.get("config",{})]+om.get("layers",[]):
