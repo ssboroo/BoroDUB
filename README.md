@@ -44,3 +44,20 @@ See `docs/ARCHITECTURE.md`, `docs/PIPELINE_CONTRACT.md`, `docs/OPEN_SOURCE_INTEG
 
 ## Status
 The worker stages and UI controls are integrated, but the entire product is not yet release-ready. Speaker-to-character mapping remains manual, forced alignment and project resume are not complete, TTS quality has not yet been benchmarked with matched real samples, and a real Mongolian dialogue clip has not passed end-to-end acceptance.
+
+## Automated Windows x64 offline payload builder
+
+On Windows x64 with host Python 3.12 and at least 18 GiB free disk space:
+
+```powershell
+py -3.12 scripts/prepare_windows_offline.py
+```
+
+The builder prepares isolated Python runtimes, installs pinned inference dependencies,
+downloads and revision-locks Mongolian ASR/VITS/OronTTS/Vocos models, obtains FFmpeg
+and portable Ollama, pulls Qwen2.5 7B, records SHA-256 checksums, validates the full
+payload and stages it for NSIS. The multi-GB payload is generated at build time and is
+not committed to Git. GitHub Actions also has a manual `build_offline=true` workflow
+input to run the packager and publish a separate offline installer artifact.
+
+See [Windows offline bundle instructions](docs/WINDOWS_OFFLINE_BUNDLE.md).
