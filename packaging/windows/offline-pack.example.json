@@ -167,6 +167,21 @@
       "id": "ollama-runtime-libraries",
       "path": "ollama/lib/ollama",
       "kind": "directory"
+    },
+    {
+      "id": "python-core-notices",
+      "path": "python/THIRD_PARTY_NOTICES.txt",
+      "kind": "file"
+    },
+    {
+      "id": "python-vits-notices",
+      "path": "python-vits/THIRD_PARTY_NOTICES.txt",
+      "kind": "file"
+    },
+    {
+      "id": "python-oron-notices",
+      "path": "python-oron/THIRD_PARTY_NOTICES.txt",
+      "kind": "file"
     }
   ],
   "optional": [
