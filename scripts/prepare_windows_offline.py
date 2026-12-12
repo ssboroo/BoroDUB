@@ -290,7 +290,7 @@ def prepare_ollama(root: Path) -> None:
         proc.terminate()
         try: proc.wait(timeout=20)
         except subprocess.TimeoutExpired: proc.kill()
-    manifest = model_root / "manifests" / "registry.ollama.ai" / "library" / "qwen2.5" / "1.5b"
+    manifest = model_root / "manifests" / "registry.ollama.ai" / "library" / "qwen2.5" / "0.5b"
     if not manifest.is_file():
         raise RuntimeError("Ollama pull completed without the qwen2.5:0.5b manifest")
     (root / "models" / "translation").mkdir(parents=True, exist_ok=True)
