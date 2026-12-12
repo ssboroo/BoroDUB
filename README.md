@@ -1,32 +1,32 @@
 # BoroDUB
 
-**Professional Local AI Dubbing Studio** — lightweight, offline-capable desktop software for multilingual film dubbing with natural Mongolian voices and professional media export.
+**Professional Local AI Dubbing Studio** — offline-first Windows desktop software for multilingual video dubbing with Mongolian voice output.
 
 ## Product principles
-- Small application shell; AI model packs are modular and independently installed.
-- Native Mongolian voice quality and speaker consistency are core product differentiators.
+- Small desktop shell; AI model packs are modular and installed separately.
+- Native Mongolian voice quality and speaker consistency are core differentiators.
 - CPU fallback with optional GPU acceleration.
 - Local-first projects; no cloud inference or mandatory account.
-- Every shipped model requires separate code, weights, dataset, commercial-use and redistribution license checks.
+- Each model's code, weights, dataset, commercial-use and redistribution licenses are audited independently.
 
-## Stack
-Tauri 2 + Rust + React + TypeScript + Vite; isolated local AI workers; SQLite project metadata; FFmpeg media pipeline; ONNX Runtime/CTranslate2/PyTorch only where justified.
+## Current implementation
+- Tauri 2 + Rust + React + TypeScript desktop shell.
+- Real media probe through FFprobe invoked from the desktop UI.
+- Python worker: FFmpeg audio extraction, optional faster-whisper transcription with timestamps, local Ollama translation.
+- Worker dependencies are optional and not bundled in the core installer.
+- The full production chain (speaker diarization, Mongolian TTS, mastering, final MP4 export and resumable UI jobs) is still under implementation; do not treat it as finished.
 
-## Pipeline
-Import → media probe → VAD/ASR → speaker diarization → alignment → context-aware translation → human review → voice assignment → Mongolian TTS → timing/prosody → dialogue/music/effects mix → mastering checks → WAV/MP4 export.
+## Pipeline target
+Import → probe → audio extract → multilingual ASR → speaker diarization → alignment → context-aware Mongolian translation → human review → character voice assignment → Mongolian TTS → timing/prosody → dialogue/music/effects mix → mastering checks → WAV/MP4 export.
 
 ## Development
-Requirements: Node.js LTS, Rust stable, Windows Tauri prerequisites.
+Requirements: Node.js LTS, Rust stable, Python 3.10–3.12, FFmpeg/FFprobe. See [engine README](engine/README.md).
 
 ```bash
 npm install
 npm run dev
 npm run tauri:dev
+python engine/borodub_worker.py probe ./sample.mp4
 ```
 
-Build: `npm run build` and `npm run tauri:build`.
-
-## Status
-This is the initial desktop foundation and UI prototype. AI inference, real file import, voice generation and final export are not yet connected. The interface must clearly distinguish demo data from completed processing.
-
-See `docs/ARCHITECTURE.md` and `THIRD_PARTY_NOTICES.md`.
+See `docs/ARCHITECTURE.md`, `docs/PIPELINE_CONTRACT.md`, `docs/OPEN_SOURCE_INTEGRATIONS.md` and `THIRD_PARTY_NOTICES.md`.
