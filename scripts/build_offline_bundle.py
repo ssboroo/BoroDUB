@@ -23,7 +23,7 @@ def validate(source):
   if not pths or not any("import site" in x.read_text(encoding="utf-8",errors="ignore") for x in pths):
    errors.append(runtime+": enable import site in python*._pth")
   site=home/"Lib/site-packages"
-  packages={"python":["faster_whisper","pyannote"],"python-vits":["TTS","torch"],"python-oron":["f5_tts","soundfile"]}[runtime]
+  packages={"python":["faster_whisper","pyannote"],"python-vits":["TTS","torch"],"python-oron":["f5_tts","oron_tts","soundfile","torch","torchaudio","vocos"]}[runtime]
   for module in packages:
    if not (site/module).exists() and not list(site.glob(module+"-*.dist-info")):
     errors.append(runtime+": missing package "+module)
@@ -50,6 +50,7 @@ def validate(source):
  diar=source/"models/diarization"
  if diar.exists() and not (diar/"LICENSE.txt").is_file():
   errors.append("Imported diarization pack requires LICENSE.txt and provenance")
+ files=[{"path":p.relative_to(source).as_posix(),"sha256":digest(p),"size":p.stat().st_size} for p in sorted(source.rglob("*")) if p.is_file()]
  return errors,{"schema_version":1,"files":files}
 def main():
  ap=argparse.ArgumentParser(); ap.add_argument("--source",type=Path,default=ROOT/"offline-runtime"); ap.add_argument("--dest",type=Path,default=ROOT/"src-tauri/offline-runtime"); ap.add_argument("--validate-only",action="store_true"); a=ap.parse_args()
