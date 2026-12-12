@@ -150,6 +150,7 @@ def install_embedded_python(name: str, version: str, stem: str, requirements: Pa
         "python-vits": "import TTS, torch",
         "python-oron": "import f5_tts, oron_tts, soundfile, torch, torchaudio, vocos",
     }[name]
+    subprocess.run([str(exe), "-m", "pip", "check"], check=True, env=env)
     subprocess.run([str(exe), "-I", "-c", import_check], check=True, env=env)
     say(f"{name} ready: {probe.stdout.strip().replace(os.linesep, ' | ')}")
 
@@ -173,6 +174,11 @@ def download_hf_snapshot(repo_id: str, allow: list[str], target: Path) -> dict:
         f = target / name
         files.append({"path": name, "size": f.stat().st_size, "sha256": sha256(f)})
     card = info.card_data.to_dict() if info.card_data else {}
+    declared = str(card.get("license", "")).lower()
+    model_key = next((k for k, (rid, _) in HF_MODELS.items() if rid == repo_id), "")
+    expected = LICENSES.get(model_key, ("", ""))[0].lower()
+    if expected and declared != expected:
+        raise RuntimeError(f"{repo_id} license changed: expected {expected}, got {declared}")
     return {"repo_id": repo_id, "revision": revision, "license": card.get("license", "see model card"),
             "url": f"https://huggingface.co/{repo_id}/tree/{revision}", "files": files}
 
