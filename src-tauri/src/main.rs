@@ -108,14 +108,12 @@ async fn process_media(app: tauri::AppHandle, path: String) -> Result<serde_json
     let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
     let workspace = app_data.join("projects").join("current").join("artifacts");
     let asr_model = app_data.join("models").join("asr").join("faster-whisper-base");
-    let diarization_model = app_data.join("models").join("pyannote").join("speaker-diarization-community-1");
     let media = path;
     tauri::async_runtime::spawn_blocking(move || {
         std::fs::create_dir_all(&workspace).map_err(|e| format!("Ажлын хавтас үүсгэхэд алдаа: {e}"))?;
         let output = workspace.to_string_lossy().to_string();
         let mut envs = Vec::new();
         if asr_model.join("model.bin").is_file() && asr_model.join("config.json").is_file() { envs.push(("BORODUB_ASR_MODEL_PATH".to_string(), asr_model.to_string_lossy().to_string())); }
-        if diarization_model.is_dir() { envs.push(("BORODUB_DIARIZATION_MODEL".to_string(), diarization_model.to_string_lossy().to_string())); }
         call_worker_with_env(&["process", &media, &output, "--device", "auto", "--compute-type", "int8"], &envs)
     }).await.map_err(|e| format!("Media worker task алдаа: {e}"))?
 }
@@ -245,7 +243,7 @@ fn main() {
                 let runtime = resource_dir.join("offline-runtime");
                 let core_python = runtime.join("python").join("python.exe");
                 let vits_python = runtime.join("python-vits").join("python.exe");
-                                let ffmpeg_dir = runtime.join("ffmpeg").join("bin");
+                let ffmpeg_dir = runtime.join("ffmpeg").join("bin");
                 for (key, path) in [
                     ("BORODUB_PYTHON", core_python),
                     ("BORODUB_PYTHON_VITS", vits_python),
@@ -253,8 +251,6 @@ fn main() {
                     ("BORODUB_FFPROBE", ffmpeg_dir.join("ffprobe.exe")),
                     ("BORODUB_ASR_MODEL_PATH", runtime.join("models").join("asr").join("faster-whisper-base")),
                     ("BORODUB_VITS_MODEL_DIR", runtime.join("models").join("vits")),
-                    ("BORODUB_ORON_MODEL_DIR", runtime.join("models").join("oron")),
-                    ("BORODUB_ORON_VOCODER_PATH", runtime.join("models").join("oron").join("vocos-mel-24khz")),
                 ] {
                     if path.exists() && std::env::var_os(key).is_none() {
                         std::env::set_var(key, path);
