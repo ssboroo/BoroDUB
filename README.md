@@ -47,7 +47,7 @@ The worker stages and UI controls are integrated, but the entire product is not 
 
 ## Automated Windows x64 offline payload builder
 
-On Windows x64 with host Python 3.12 and at least 18 GiB free disk space:
+On Windows x64 with host Python 3.12 and at least 24 GiB free disk space:
 
 ```powershell
 py -3.12 scripts/prepare_windows_offline.py
