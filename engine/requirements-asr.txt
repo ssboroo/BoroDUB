@@ -1,4 +1,5 @@
-# Windows x64 CPU baseline. Keep diarization runtime available; model weights are imported separately.
+# Windows x64 CPU baseline. Diarization model weights are imported separately.
+numpy==1.26.4
 faster-whisper==1.1.1
 pyannote.audio==3.3.2
 torch==2.6.0+cpu
