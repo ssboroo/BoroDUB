@@ -93,16 +93,6 @@
       "kind": "file"
     },
     {
-      "id": "vocos-config",
-      "path": "models/oron/vocos-mel-24khz/config.yaml",
-      "kind": "file"
-    },
-    {
-      "id": "vocos-checkpoint",
-      "path": "models/oron/vocos-mel-24khz/pytorch_model.bin",
-      "kind": "file"
-    },
-    {
       "id": "model-revision-lock",
       "path": "models/model-lock.json",
       "kind": "file"
