@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {open} from "@tauri-apps/plugin-dialog";
-import {AudioWaveform,Clapperboard,Film,Mic2,Cpu,FileVideo,Settings2,Plus,FolderOpen,Play,Languages,Waves,Subtitles,ShieldCheck,Sparkles,ChevronDown,Activity,AudioLines,Radio,Layers3,Download,SlidersHorizontal} from "lucide-react";
+import {AudioWaveform,Clapperboard,Film,Mic2,Cpu,FileVideo,Settings2,Plus,FolderOpen,Play,Languages,Waves,Subtitles,ShieldCheck,Sparkles,ChevronDown,Activity,AudioLines,Radio,Download} from "lucide-react";
 type Tab="studio"|"voices"|"models"|"export";
 const tabs:[Tab,string,typeof Film][]=[["studio","Дубляжийн студи",Clapperboard],["voices","Дүр ба хоолой",Mic2],["models","AI хөдөлгүүр",Cpu],["export","Экспорт",FileVideo]];
 const people=[{id:1,name:"Бат",kind:"Гол дүр · Эрэгтэй",voice:"Нам, баргил",color:"#e8ad69",lines:24},{id:2,name:"Саруул",kind:"Гол дүр · Эмэгтэй",voice:"Зөөлөн, тод",color:"#a78bfa",lines:18},{id:3,name:"Ахлагч",kind:"Туслах дүр",voice:"Гүн, тогтуун",color:"#58c5ad",lines:11}];
