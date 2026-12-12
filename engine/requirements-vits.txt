@@ -1,2 +1,4 @@
-# Optional local Mongolian VITS runtime; use a Python version supported by Coqui TTS.
+# Coqui TTS 0.22 supports Python 3.11; isolated from the F5-TTS runtime.
 TTS==0.22.0
+torch==2.1.0+cpu
+torchaudio==2.1.0+cpu
