@@ -1,0 +1,2 @@
+# Optional local ASR pack. Install into a dedicated BoroDUB worker environment.
+faster-whisper>=1.1.0
