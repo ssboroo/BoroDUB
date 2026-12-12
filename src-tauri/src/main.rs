@@ -92,8 +92,32 @@ async fn synthesize_segment(app: tauri::AppHandle, engine: String, text: String,
     }).await.map_err(|e| format!("TTS worker task алдаа: {e}"))?
 }
 
+
+#[tauri::command]
+async fn synthesize_batch(app: tauri::AppHandle, engine: String, segments: Vec<serde_json::Value>, voice: String) -> Result<serde_json::Value, String> {
+    if segments.is_empty() { return Err("Синтезлэх мөр алга.".into()); }
+    let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
+    let model_dir = std::env::var(if engine == "oron" { "BORODUB_ORON_MODEL_DIR" } else { "BORODUB_VITS_MODEL_DIR" })
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| app_data.join("models").join(if engine == "oron" { "oron" } else { "vits" }));
+    if !model_dir.is_dir() { return Err(format!("{} model pack олдсонгүй: {}", engine, model_dir.display())); }
+    let project = app_data.join("projects").join("current");
+    let output_dir = project.join("audio").join("dialogue");
+    let input_json = project.join("synthesis-batch.json");
+    let json = serde_json::to_vec(&segments).map_err(|e| format!("Segment JSON алдаа: {e}"))?;
+    std::fs::create_dir_all(&project).map_err(|e| format!("Project хавтас үүсгэхэд алдаа: {e}"))?;
+    std::fs::write(&input_json, json).map_err(|e| format!("Segment JSON хадгалахад алдаа: {e}"))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&output_dir).map_err(|e| format!("Audio хавтас үүсгэхэд алдаа: {e}"))?;
+        let model = model_dir.to_string_lossy().to_string();
+        let input = input_json.to_string_lossy().to_string();
+        let output = output_dir.to_string_lossy().to_string();
+        call_worker(&["synthesize-batch", &engine, &input, &output, &model, "--speaker", &voice])
+    }).await.map_err(|e| format!("Batch TTS worker task алдаа: {e}"))?
+}
+
 fn main() {
     tauri::Builder::default().plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![app_health, probe_media, process_media, translate_transcript, synthesize_segment])
+        .invoke_handler(tauri::generate_handler![app_health, probe_media, process_media, translate_transcript, synthesize_segment, synthesize_batch])
         .run(tauri::generate_context!()).expect("error while running BoroDUB desktop application");
 }
