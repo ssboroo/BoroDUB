@@ -23,7 +23,7 @@ def validate(source):
   if not pths or not any("import site" in x.read_text(encoding="utf-8",errors="ignore") for x in pths):
    errors.append(runtime+": enable import site in python*._pth")
   site=home/"Lib/site-packages"
-  packages={"python":["faster_whisper"],"python-vits":["TTS","torch"],"python-oron":["f5_tts","soundfile"]}[runtime]
+  packages={"python":["faster_whisper","pyannote"],"python-vits":["TTS","torch"],"python-oron":["f5_tts","soundfile"]}[runtime]
   for module in packages:
    if not (site/module).exists() and not list(site.glob(module+"-*.dist-info")):
     errors.append(runtime+": missing package "+module)
