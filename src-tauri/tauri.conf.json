@@ -28,14 +28,19 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": [
+      "nsis"
+    ],
     "resources": {
-      "../engine/borodub_worker.py": "engine/borodub_worker.py"
+      "../engine/borodub_worker.py": "engine/borodub_worker.py",
+      "offline-runtime/**/*": "offline-runtime/"
     },
     "windows": {
       "nsis": {
         "displayLanguageSelector": false,
-        "languages": ["English"]
+        "languages": [
+          "English"
+        ]
       }
     }
   }
