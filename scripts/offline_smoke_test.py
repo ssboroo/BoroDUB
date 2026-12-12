@@ -13,7 +13,7 @@ def main():
  for n,p in (("ffmpeg",ff),("ffprobe",fp),("ollama-runtime",ollama)): ck(n,p.is_file(),str(p))
  runtimes=[("python-core",root/"python/python.exe","import faster_whisper; import pyannote.audio; import torch"),
  ("python-vits",root/"python-vits/python.exe","import torch; import TTS"),
- ("python-oron",root/"python-oron/python.exe","import f5_tts; import soundfile")]
+ ("python-oron",root/"python-oron/python.exe","import f5_tts; import oron_tts; import torch; import torchaudio; import vocos; import soundfile")]
  for name,exe,code in runtimes:
   ck(name+"-runtime",exe.is_file(),str(exe))
   if exe.is_file():
@@ -41,6 +41,10 @@ def main():
     out=Path(tempfile.gettempdir())/("borodub-oron-"+gender+"-smoke.wav")
     synth=run([str(root/"python-oron/python.exe"),str(worker),"synthesize","oron","Сайн байна уу.",str(out),str(root/"models/oron"),"--speaker",gender],worker_env)
     ck("offline-oron-"+gender+"-inference",synth.returncode==0 and out.is_file() and out.stat().st_size>1000,(synth.stdout+synth.stderr)[-1000:])
+   diar=root/"models/diarization"
+   if diar.is_dir() and (diar/"LICENSE.txt").is_file():
+    result=run([str(root/"python/python.exe"),str(worker),"diarize",str(wav),str(diar)],worker_env)
+    ck("offline-diarization-inference",result.returncode==0,(result.stdout+result.stderr)[-1000:])
  asr=root/"models/asr/faster-whisper-small"; vits=root/"models/vits"; oron=root/"models/oron"
  trmeta=root/"models/translation/manifest.json"
  qwen_manifest=root/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b"
