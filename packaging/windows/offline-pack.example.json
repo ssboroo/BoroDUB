@@ -96,6 +96,21 @@
       "id": "translation-model-manifest",
       "path": "models/translation/manifest.json",
       "kind": "file"
+    },
+    {
+      "id": "ollama-license",
+      "path": "ollama/LICENSE.txt",
+      "kind": "file"
+    },
+    {
+      "id": "translation-qwen25-manifest",
+      "path": "ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b",
+      "kind": "file"
+    },
+    {
+      "id": "translation-qwen25-blobs",
+      "path": "ollama/models/blobs",
+      "kind": "directory"
     }
   ],
   "optional": [
@@ -110,7 +125,8 @@
     "models/asr/LICENSE.txt",
     "models/vits/LICENSE.txt",
     "models/oron/LICENSE.txt",
-    "models/translation/LICENSE.txt"
+    "models/translation/LICENSE.txt",
+    "ollama/LICENSE.txt"
   ],
   "integrity": "SHA256SUMS.json",
   "note": "Template. Each Python runtime has an isolated dependency set. Translation manifest must identify exact Ollama model tag, upstream revision, digest and license."
