@@ -15,7 +15,9 @@ Reviewed: 2026-12-12. Upstream projects are dependencies or references, not proo
 | FFmpeg | https://ffmpeg.org/ | Probe, decode, resample, mix, encode and mux | Pin builds, record build configuration and license obligations; use LGPL-compatible build unless GPL components are deliberately enabled. |
 | Ollama / llama.cpp | https://github.com/ollama/ollama / https://github.com/ggml-org/llama.cpp | Local translation runtime | Loopback-only by default; model weights must have commercial redistribution permission or be user-downloaded. |
 
-| Coqui TTS | https://github.com/coqui-ai/TTS | Mongolian VITS inference runtime | Pin 0.22.0 in an isolated Python 3.10/3.11 environment; weights/config/speaker map remain separate. |\n\n## Recommended profiles
+| Coqui TTS | https://github.com/coqui-ai/TTS | Mongolian VITS inference runtime | Pin 0.22.0 in an isolated Python 3.10/3.11 environment; weights/config/speaker map remain separate. |
+
+## Recommended profiles
 
 - **Lite / CPU:** FFmpeg + faster-whisper small/int8; local 3B–7B quantized translation only if RAM allows; fixed Mongolian voices; sequential inference and explicit model unload.
 - **Balanced / NVIDIA:** faster-whisper small or medium on CUDA; local 7B–8B quantized translation; optional diarization; Mongolian TTS model pack.
