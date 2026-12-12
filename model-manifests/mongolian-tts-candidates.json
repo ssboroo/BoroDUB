@@ -10,7 +10,7 @@
       "revision": "61ec0fb022be472719954a2ee29949da33c32cfd",
       "sha256": "3b58dc4f2481a9338a0679e9bb15c22d5c5ad785deb270796cc4abe7f58f47b4",
       "size_bytes": null,
-      "code_license": "MPL-2.0 runtime candidate; audit Coqui TTS source separately",
+      "code_license": "Manual review required: audit pinned Coqui TTS runtime source license before packaging",
       "weights_license": "Apache-2.0 model-card declaration",
       "dataset_terms": "Speaker-data provenance and voice consent require review before commercial distribution.",
       "commercial_use": "conditional",
