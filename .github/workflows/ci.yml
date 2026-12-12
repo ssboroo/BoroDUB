@@ -13,6 +13,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m py_compile engine/borodub_worker.py scripts/benchmark_voice_samples.py scripts/acceptance_media.py
       - run: npm install
       - run: npm test
       - run: npm run typecheck
