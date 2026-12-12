@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""BoroDUB local media worker. Optional AI dependencies are loaded only by their stages."""
+"""BoroDUB local-only media worker. No model is downloaded implicitly."""
 from __future__ import annotations
 import argparse
 import json
@@ -48,12 +48,16 @@ def extract_audio(media: str, output: str) -> dict[str, Any]:
                 "channels": w.getnchannels(), "duration": w.getnframes() / w.getframerate()}
 
 
-def transcribe(audio: str, model_name: str = "small", device: str = "auto", compute_type: str = "int8") -> dict[str, Any]:
+def transcribe(audio: str, model_path: str | None = None, device: str = "auto",
+               compute_type: str = "int8") -> dict[str, Any]:
+    local_model = model_path or os.environ.get("BORODUB_ASR_MODEL_PATH")
+    if not local_model or not Path(local_model).is_dir():
+        raise RuntimeError("ASR model pack local хавтсанд алга. BORODUB_ASR_MODEL_PATH тохируулна уу. Worker автоматаар интернэтээс model татахгүй.")
     try:
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise RuntimeError("ASR runtime missing. Install with: pip install -r engine/requirements-asr.txt") from exc
-    model = WhisperModel(model_name, device=device, compute_type=compute_type)
+    model = WhisperModel(str(Path(local_model).resolve()), device=device, compute_type=compute_type)
     segments, info = model.transcribe(audio, beam_size=5, vad_filter=True, word_timestamps=True)
     rows = []
     for seg in segments:
@@ -62,26 +66,6 @@ def transcribe(audio: str, model_name: str = "small", device: str = "auto", comp
                      "words": [{"start": float(word.start), "end": float(word.end), "word": word.word,
                                 "probability": float(word.probability)} for word in (seg.words or [])]})
     return {"language": info.language, "language_probability": float(info.language_probability), "segments": rows}
-
-
-def process_media(media: str, output_dir: str, model_name: str = "small",
-                  device: str = "auto", compute_type: str = "int8") -> dict[str, Any]:
-    out = Path(output_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    metadata = probe(media)
-    if not metadata["audio"]:
-        raise RuntimeError("Энэ видео файлд audio stream алга.")
-    audio = extract_audio(media, str(out / "source_16k_mono.wav"))
-    result: dict[str, Any] = {"media": metadata, "audio": audio, "transcription": None,
-                              "stage": "audio-extracted", "warnings": []}
-    try:
-        transcript = transcribe(audio["path"], model_name, device, compute_type)
-        result["transcription"] = transcript
-        result["stage"] = "transcribed"
-        (out / "transcript_source.json").write_text(json.dumps(transcript, ensure_ascii=False, indent=2), encoding="utf-8")
-    except Exception as exc:
-        result["warnings"].append(str(exc))
-    return result
 
 
 def diarize_audio(audio: str, model_path: str) -> dict[str, Any]:
@@ -107,53 +91,33 @@ def assign_speakers(segments: list[dict[str, Any]], turns: list[dict[str, Any]])
     for seg in segments:
         midpoint = (seg["start"] + seg["end"]) / 2
         candidates = [turn for turn in turns if turn["start"] <= midpoint <= turn["end"]]
-        speaker = candidates[0]["speaker"] if candidates else None
-        assigned.append({**seg, "speaker": speaker})
+        assigned.append({**seg, "speaker": candidates[0]["speaker"] if candidates else None})
     return assigned
 
 
-def mix_audio(dialogue: str, output: str, music: str | None = None, effects: str | None = None,
-              target_lufs: float = -16.0) -> dict[str, Any]:
-    ffmpeg = executable("ffmpeg")
-    inputs = ["-i", dialogue]
-    labels = ["[0:a]aresample=48000,aformat=channel_layouts=stereo[dialogue]"]
-    idx = 1
-    bg = []
-    if music:
-        inputs += ["-i", music]
-        labels.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.22[music]")
-        bg.append("[music]")
-        idx += 1
-    if effects:
-        inputs += ["-i", effects]
-        labels.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo[effects]")
-        bg.append("[effects]")
-        idx += 1
-    if bg:
-        labels.append("".join(bg) + f"amix=inputs={len(bg)}:duration=longest:dropout_transition=2[bed]")
-        labels.append("[bed][dialogue]sidechaincompress=threshold=0.025:ratio=6:attack=25:release=450[ducked]")
-        labels.append("[ducked][dialogue]amix=inputs=2:duration=longest:normalize=0,loudnorm=I=" + str(target_lufs) + ":TP=-1.5:LRA=11[master]")
-    else:
-        labels.append("[dialogue]loudnorm=I=" + str(target_lufs) + ":TP=-1.5:LRA=11[master]")
-    Path(output).parent.mkdir(parents=True, exist_ok=True)
-    run([ffmpeg, "-y", *inputs, "-filter_complex", ";".join(labels), "-map", "[master]",
-         "-ar", "48000", "-c:a", "pcm_s24le", output])
-    return {"path": str(Path(output).resolve()), "sample_rate": 48000, "bit_depth": 24, "target_lufs": target_lufs}
-
-
-def export_video(source: str, master_audio: str, output: str, subtitles: str | None = None,
-                 video_codec: str = "libx264") -> dict[str, Any]:
-    ffmpeg = executable("ffmpeg")
-    cmd = [ffmpeg, "-y", "-i", source, "-i", master_audio, "-map", "0:v:0", "-map", "1:a:0",
-           "-c:v", video_codec, "-preset", "medium", "-crf", "18", "-c:a", "aac", "-b:a", "320k",
-           "-ar", "48000", "-shortest"]
-    if subtitles:
-        cmd += ["-i", subtitles, "-map", "2:s:0", "-c:s", "mov_text"]
-    else:
-        cmd += ["-sn"]
-    Path(output).parent.mkdir(parents=True, exist_ok=True)
-    run([*cmd, "-movflags", "+faststart", output])
-    return {"path": str(Path(output).resolve()), "container": "mp4", "video_codec": video_codec, "audio_codec": "aac"}
+def process_media(media: str, output_dir: str, model_path: str | None = None,
+                  device: str = "auto", compute_type: str = "int8") -> dict[str, Any]:
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    metadata = probe(media)
+    if not metadata["audio"]:
+        raise RuntimeError("Энэ видео файлд audio stream алга.")
+    audio = extract_audio(media, str(out / "source_16k_mono.wav"))
+    result: dict[str, Any] = {"media": metadata, "audio": audio, "transcription": None,
+                              "stage": "audio-extracted", "warnings": []}
+    try:
+        transcript = transcribe(audio["path"], model_path, device, compute_type)
+        diarization_model = os.environ.get("BORODUB_DIARIZATION_MODEL")
+        if diarization_model:
+            diarization = diarize_audio(audio["path"], diarization_model)
+            transcript["segments"] = assign_speakers(transcript["segments"], diarization["turns"])
+            result["diarization"] = diarization
+        result["transcription"] = transcript
+        result["stage"] = "transcribed"
+        (out / "transcript_source.json").write_text(json.dumps(transcript, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception as exc:
+        result["warnings"].append(str(exc))
+    return result
 
 
 def translate_ollama(segments: list[dict[str, Any]], model: str = "qwen2.5:7b",
@@ -175,14 +139,59 @@ def translate_ollama(segments: list[dict[str, Any]], model: str = "qwen2.5:7b",
     return translated
 
 
+def mix_audio(dialogue: str, output: str, music: str | None = None, effects: str | None = None,
+              target_lufs: float = -16.0) -> dict[str, Any]:
+    ffmpeg = executable("ffmpeg")
+    inputs = ["-i", dialogue]
+    filters = ["[0:a]aresample=48000,aformat=channel_layouts=stereo[dialogue]"]
+    index = 1
+    background = []
+    if music:
+        inputs += ["-i", music]
+        filters.append(f"[{index}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.22[music]")
+        background.append("[music]")
+        index += 1
+    if effects:
+        inputs += ["-i", effects]
+        filters.append(f"[{index}:a]aresample=48000,aformat=channel_layouts=stereo[effects]")
+        background.append("[effects]")
+    if background:
+        filters.append("".join(background) + f"amix=inputs={len(background)}:duration=longest:dropout_transition=2[bed]")
+        filters.append("[bed][dialogue]sidechaincompress=threshold=0.025:ratio=6:attack=25:release=450[ducked]")
+        filters.append(f"[ducked][dialogue]amix=inputs=2:duration=longest:normalize=0,loudnorm=I={target_lufs}:TP=-1.5:LRA=11[master]")
+    else:
+        filters.append(f"[dialogue]loudnorm=I={target_lufs}:TP=-1.5:LRA=11[master]")
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    run([ffmpeg, "-y", *inputs, "-filter_complex", ";".join(filters), "-map", "[master]",
+         "-ar", "48000", "-c:a", "pcm_s24le", output])
+    return {"path": str(Path(output).resolve()), "sample_rate": 48000, "bit_depth": 24, "target_lufs": target_lufs}
+
+
+def export_video(source: str, master_audio: str, output: str, subtitles: str | None = None,
+                 video_codec: str = "libx264") -> dict[str, Any]:
+    ffmpeg = executable("ffmpeg")
+    cmd = [ffmpeg, "-y", "-i", source, "-i", master_audio]
+    if subtitles:
+        cmd += ["-i", subtitles]
+    cmd += ["-map", "0:v:0", "-map", "1:a:0", "-c:v", video_codec, "-preset", "medium", "-crf", "18",
+            "-c:a", "aac", "-b:a", "320k", "-ar", "48000", "-shortest"]
+    if subtitles:
+        cmd += ["-map", "2:s:0", "-c:s", "mov_text"]
+    else:
+        cmd += ["-sn"]
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    run([*cmd, "-movflags", "+faststart", output])
+    return {"path": str(Path(output).resolve()), "container": "mp4", "video_codec": video_codec, "audio_codec": "aac"}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="BoroDUB offline media worker")
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("probe"); p.add_argument("media")
     p = sub.add_parser("extract"); p.add_argument("media"); p.add_argument("output")
-    p = sub.add_parser("transcribe"); p.add_argument("audio"); p.add_argument("--model", default="small")
+    p = sub.add_parser("transcribe"); p.add_argument("audio"); p.add_argument("--model-path")
     p.add_argument("--device", default="auto"); p.add_argument("--compute-type", default="int8")
-    p = sub.add_parser("process"); p.add_argument("media"); p.add_argument("output_dir"); p.add_argument("--model", default="small")
+    p = sub.add_parser("process"); p.add_argument("media"); p.add_argument("output_dir"); p.add_argument("--model-path")
     p.add_argument("--device", default="auto"); p.add_argument("--compute-type", default="int8")
     p = sub.add_parser("diarize"); p.add_argument("audio"); p.add_argument("model_path")
     p = sub.add_parser("mix"); p.add_argument("dialogue"); p.add_argument("output"); p.add_argument("--music"); p.add_argument("--effects"); p.add_argument("--target-lufs", type=float, default=-16.0)
@@ -196,9 +205,15 @@ def main() -> int:
         elif args.command == "extract":
             result = extract_audio(args.media, args.output)
         elif args.command == "transcribe":
-            result = transcribe(args.audio, args.model, args.device, args.compute_type)
+            result = transcribe(args.audio, args.model_path, args.device, args.compute_type)
         elif args.command == "process":
-            result = process_media(args.media, args.output_dir, args.model, args.device, args.compute_type)
+            result = process_media(args.media, args.output_dir, args.model_path, args.device, args.compute_type)
+        elif args.command == "diarize":
+            result = diarize_audio(args.audio, args.model_path)
+        elif args.command == "mix":
+            result = mix_audio(args.dialogue, args.output, args.music, args.effects, args.target_lufs)
+        elif args.command == "export":
+            result = export_video(args.source, args.master_audio, args.output, args.subtitles, args.video_codec)
         else:
             with open(args.transcript_json, encoding="utf-8") as f:
                 source = json.load(f)
