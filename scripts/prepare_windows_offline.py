@@ -35,13 +35,13 @@ HF_MODELS = {
     "asr": ("Systran/faster-whisper-small", ["model.bin", "config.json", "tokenizer.json", "vocabulary.txt", "README.md"]),
     "vits": ("Bokhbat/mongolian-vits-tts", ["best_model.pth", "config.json", "speakers.pth", "README.md"]),
     "oron": ("btsee/oron-tts", ["model.safetensors", "vocab.txt", "voices/male.wav", "voices/male.txt", "voices/female.wav", "voices/female.txt", "README.md"]),
-    "vocos": ("hf-audio/vocos-mel-24khz", ["config.json", "model.safetensors", "preprocessor_config.json", "README.md"]),
+    "vocos": ("charactr/vocos-mel-24khz", ["config.yaml", "pytorch_model.bin", "README.md"]),
 }
 LICENSES = {
     "asr": ("MIT", "https://huggingface.co/Systran/faster-whisper-small"),
     "vits": ("Apache-2.0", "https://huggingface.co/Bokhbat/mongolian-vits-tts"),
     "oron": ("CC-BY-4.0", "https://huggingface.co/btsee/oron-tts"),
-    "vocos": ("MIT", "https://huggingface.co/hf-audio/vocos-mel-24khz"),
+    "vocos": ("MIT", "https://huggingface.co/charactr/vocos-mel-24khz"),
     "translation": ("Apache-2.0", "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct"),
 }
 
