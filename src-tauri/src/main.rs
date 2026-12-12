@@ -40,7 +40,7 @@ fn probe_media(path: String) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn process_media(app: tauri::AppHandle, path: String, model: Option<String>) -> Result<serde_json::Value, String> {
+fn process_media(app: tauri::AppHandle, path: String) -> Result<serde_json::Value, String> {
     if !Path::new(&path).is_file() { return Err("Сонгосон медиа файл олдсонгүй.".into()); }
     let workspace = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?
         .join("projects").join("current").join("artifacts");
