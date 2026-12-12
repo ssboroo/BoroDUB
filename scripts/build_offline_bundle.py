@@ -11,37 +11,33 @@ def digest(p):
   for chunk in iter(lambda:f.read(1024*1024),b""): h.update(chunk)
  return h.hexdigest()
 def validate(source):
- spec=json.loads(MANIFEST.read_text(encoding="utf-8")); errors=[]; files=[]
+ spec=json.loads(MANIFEST.read_text(encoding="utf-8")); errors=[]
  for item in spec["required"]:
   p=source/item["path"]; ok=p.is_dir() if item["kind"]=="directory" else p.is_file()
   if not ok: errors.append("Missing required %s: %s"%(item["id"],p))
-  elif p.is_file(): files.append({"id":item["id"],"path":item["path"],"sha256":digest(p)})
- for runtime in ("python","python-vits"):
+ for runtime,packages in (("python",["faster_whisper"]),("python-vits",["TTS","torch"])):
   home=source/runtime; exe=home/"python.exe"
   if not exe.is_file(): continue
   pths=list(home.glob("*._pth"))
   if not pths or not any("import site" in x.read_text(encoding="utf-8",errors="ignore") for x in pths):
    errors.append(runtime+": enable import site in python*._pth")
   site=home/"Lib/site-packages"
-  packages={"python":["faster_whisper"],"python-vits":["TTS","torch"]}[runtime]
   for module in packages:
    if not (site/module).exists() and not list(site.glob(module+"-*.dist-info")):
     errors.append(runtime+": missing package "+module)
- # Model packs must contain their actual weight/tokenizer files, not just empty folders.
  asr=source/"models/asr/faster-whisper-base"
  for rel in ("model.bin","config.json","tokenizer.json","vocabulary.txt"):
   if not (asr/rel).is_file(): errors.append("ASR model file missing: "+str(asr/rel))
-  model_lock=source/"models/model-lock.json"
+ model_lock=source/"models/model-lock.json"
  if not model_lock.is_file():
   errors.append("Missing models/model-lock.json with upstream revisions and file checksums")
  else:
   try:
    lock=json.loads(model_lock.read_text(encoding="utf-8"))
-   for key in ("asr","vits"):
-    if key not in lock or not lock[key].get("revision"): errors.append("Model lock missing revision: "+key)
+   for key,folder in (("asr",asr),("vits",source/"models/vits")):
+    if key not in lock or not lock[key].get("revision"):
+     errors.append("Model lock missing revision: "+key)
     else:
-     folder={"asr":source/"models/asr/faster-whisper-small","vits":source/"models/vits",
-             "oron":source/"models/oron","vocos":vocoder}[key]
      for item in lock[key].get("files",[]):
       f=folder/item["path"]
       if not f.is_file(): errors.append("Locked model file missing: "+str(f))
@@ -53,34 +49,34 @@ def validate(source):
  if not any((source/"ffmpeg"/n).exists() for n in ("LICENSE","LICENSES","LICENSES.txt","COPYING")):
   errors.append("FFmpeg redistribution notices missing")
  translation=source/"models/translation/manifest.json"
- if translation.is_file():
+ if not translation.is_file(): errors.append("Missing models/translation/manifest.json")
+ else:
   try:
    meta=json.loads(translation.read_text(encoding="utf-8"))
    for key in ("model","tag","digest","license","source"):
     if not meta.get(key): errors.append("Translation manifest missing field: "+key)
-   if meta.get("model") != "qwen2.5" or meta.get("tag") != "1.5b":
+   if meta.get("model")!="qwen2.5" or meta.get("tag")!="1.5b":
     errors.append("Bundled translation model must match worker default qwen2.5:1.5b")
-   ollama_manifest=source/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/1.5b"
-   if ollama_manifest.is_file():
-    om=json.loads(ollama_manifest.read_text(encoding="utf-8"))
-    layers=[om.get("config",{})]+om.get("layers",[])
-    digests=[]
-    for layer in layers:
+   manifest=source/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/1.5b"
+   if not manifest.is_file(): errors.append("Qwen2.5 1.5B Ollama manifest missing")
+   else:
+    om=json.loads(manifest.read_text(encoding="utf-8"))
+    for layer in [om.get("config",{})]+om.get("layers",[]):
      dg=layer.get("digest","")
      if dg.startswith("sha256:"):
-      digests.append(dg)
       blob=source/"ollama/models/blobs"/("sha256-"+dg.split(":",1)[1])
       if not blob.is_file(): errors.append("Ollama model blob missing: "+dg)
-      elif digest(blob) != dg.split(":",1)[1]: errors.append("Ollama model blob SHA-256 mismatch: "+dg)
-    expected=str(meta.get("digest","")).strip()
-    if expected and expected.removeprefix("sha256:") != digest(ollama_manifest):
+      elif digest(blob)!=dg.split(":",1)[1]: errors.append("Ollama model blob SHA-256 mismatch: "+dg)
+    if str(meta.get("digest","")).removeprefix("sha256:")!=digest(manifest):
      errors.append("Translation manifest digest does not match the bundled Ollama tag manifest SHA-256")
   except Exception as e: errors.append("Invalid translation model manifest: "+str(e))
  diar=source/"models/diarization"
  if diar.exists() and not (diar/"LICENSE.txt").is_file():
   errors.append("Imported diarization pack requires LICENSE.txt and provenance")
- files=[{"path":p.relative_to(source).as_posix(),"sha256":digest(p),"size":p.stat().st_size} for p in sorted(source.rglob("*")) if p.is_file() and p.name != "SHA256SUMS.json"]
+ files=[{"path":p.relative_to(source).as_posix(),"sha256":digest(p),"size":p.stat().st_size}
+        for p in sorted(source.rglob("*")) if p.is_file() and p.name!="SHA256SUMS.json"]
  return errors,{"schema_version":1,"files":files}
+
 def main():
  ap=argparse.ArgumentParser(); ap.add_argument("--source",type=Path,default=ROOT/"offline-runtime"); ap.add_argument("--dest",type=Path,default=ROOT/"src-tauri/offline-runtime"); ap.add_argument("--validate-only",action="store_true"); a=ap.parse_args()
  src=a.source.resolve()
