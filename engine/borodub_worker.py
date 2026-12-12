@@ -298,6 +298,74 @@ def mix_audio(dialogue: str, output: str, music: str | None = None, effects: str
     return {"path": str(Path(output).resolve()), "sample_rate": 48000, "bit_depth": 24, "target_lufs": target_lufs}
 
 
+def atempo_chain(factor: float) -> str:
+    filters = []
+    while factor > 2.0:
+        filters.append("atempo=2.0")
+        factor /= 2.0
+    while factor < 0.5:
+        filters.append("atempo=0.5")
+        factor /= 0.5
+    filters.append(f"atempo={factor:.6f}")
+    return ",".join(filters)
+
+
+def render_dialogue(segments_json: str, output: str) -> dict[str, Any]:
+    with open(segments_json, encoding="utf-8") as handle:
+        segments = json.load(handle)
+    valid = [item for item in segments if item.get("audio_path") and item.get("end", 0) > item.get("start", 0)]
+    if not valid:
+        raise RuntimeError("Боловсруулах dialogue stem олдсонгүй. Эхлээд дүрийн аудио үүсгэнэ үү.")
+    ffmpeg, ffprobe = executable("ffmpeg"), executable("ffprobe")
+    inputs = []
+    filters = []
+    labels = []
+    for index, item in enumerate(valid):
+        audio = Path(item["audio_path"])
+        if not audio.is_file():
+            raise RuntimeError(f"Generated WAV олдсонгүй: {audio}")
+        info = json.loads(run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "json", str(audio)]))
+        source_duration = float(info.get("format", {}).get("duration", 0) or 0)
+        target_duration = float(item["end"]) - float(item["start"])
+        if source_duration <= 0 or target_duration <= 0:
+            raise RuntimeError("Аудио эсвэл segment-ийн үргэлжлэх хугацаа буруу.")
+        tempo = source_duration / target_duration
+        delay = max(0, round(float(item["start"]) * 1000))
+        inputs += ["-i", str(audio)]
+        filters.append(f"[{index}:a]aresample=48000,aformat=channel_layouts=stereo,{atempo_chain(tempo)},apad,atrim=duration={target_duration:.4f},adelay={delay}|{delay}[line{index}]")
+        labels.append(f"[line{index}]")
+    filters.append("".join(labels) + f"amix=inputs={len(valid)}:duration=longest:normalize=0,alimiter=limit=0.95[dialogue]")
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    run([ffmpeg, "-y", *inputs, "-filter_complex", ";".join(filters), "-map", "[dialogue]",
+         "-ar", "48000", "-c:a", "pcm_s24le", output])
+    return {"path": str(Path(output).resolve()), "segments": len(valid), "sample_rate": 48000, "bit_depth": 24}
+
+
+def srt_timestamp(seconds: float) -> str:
+    total_ms = max(0, round(seconds * 1000))
+    hours, rem = divmod(total_ms, 3_600_000)
+    minutes, rem = divmod(rem, 60_000)
+    secs, millis = divmod(rem, 1000)
+    return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+
+
+def write_srt(segments_json: str, output: str) -> dict[str, Any]:
+    with open(segments_json, encoding="utf-8") as handle:
+        segments = json.load(handle)
+    rows = []
+    for item in segments:
+        text = (item.get("translation") or item.get("text") or "").strip()
+        if not text:
+            continue
+        start, end = float(item.get("start", 0)), float(item.get("end", 0))
+        if end <= start:
+            continue
+        rows.append(f"{len(rows)+1}\n{srt_timestamp(start)} --> {srt_timestamp(end)}\n{text}\n")
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    Path(output).write_text("\n".join(rows), encoding="utf-8-sig")
+    return {"path": str(Path(output).resolve()), "subtitles": len(rows)}
+
+
 def export_video(source: str, master_audio: str, output: str, subtitles: str | None = None,
                  video_codec: str = "libx264") -> dict[str, Any]:
     ffmpeg = executable("ffmpeg")
@@ -326,6 +394,8 @@ def main() -> int:
     p.add_argument("--device", default="auto"); p.add_argument("--compute-type", default="int8")
     p = sub.add_parser("diarize"); p.add_argument("audio"); p.add_argument("model_path")
     p = sub.add_parser("mix"); p.add_argument("dialogue"); p.add_argument("output"); p.add_argument("--music"); p.add_argument("--effects"); p.add_argument("--target-lufs", type=float, default=-16.0)
+    p = sub.add_parser("render-dialogue"); p.add_argument("segments_json"); p.add_argument("output")
+    p = sub.add_parser("make-srt"); p.add_argument("segments_json"); p.add_argument("output")
     p = sub.add_parser("export"); p.add_argument("source"); p.add_argument("master_audio"); p.add_argument("output"); p.add_argument("--subtitles"); p.add_argument("--video-codec", default="libx264")
     p = sub.add_parser("synthesize"); p.add_argument("engine", choices=["vits", "oron"]); p.add_argument("text"); p.add_argument("output"); p.add_argument("model_dir"); p.add_argument("--speaker", default="female")
     p = sub.add_parser("list-voices"); p.add_argument("model_dir")
@@ -346,6 +416,10 @@ def main() -> int:
             result = diarize_audio(args.audio, args.model_path)
         elif args.command == "mix":
             result = mix_audio(args.dialogue, args.output, args.music, args.effects, args.target_lufs)
+        elif args.command == "render-dialogue":
+            result = render_dialogue(args.segments_json, args.output)
+        elif args.command == "make-srt":
+            result = write_srt(args.segments_json, args.output)
         elif args.command == "export":
             result = export_video(args.source, args.master_audio, args.output, args.subtitles, args.video_codec)
         elif args.command == "synthesize":
