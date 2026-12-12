@@ -297,7 +297,7 @@ def prepare_ollama(root: Path) -> None:
     (root / "models" / "translation" / "manifest.json").write_text(json.dumps({
         "model": "qwen2.5", "tag": "1.5b", "digest": sha256(manifest),
         "license": "Apache-2.0", "source": "https://ollama.com/library/qwen2.5",
-        "ollama_manifest": "ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b"
+        "ollama_manifest": "ollama/models/manifests/registry.ollama.ai/library/qwen2.5/1.5b"
     }, indent=2) + "\n", encoding="utf-8")
     write_license(root / "models" / "translation" / "LICENSE.txt",
                   "Qwen2.5 1.5B translation model", "Apache-2.0",
