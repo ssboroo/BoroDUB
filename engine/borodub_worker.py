@@ -253,7 +253,7 @@ def synthesize_batch(engine: str, segments: list[dict[str, Any]], output_dir: st
     return {"generated": len(results), "items": results}
 
 
-def translate_ollama(segments: list[dict[str, Any]], model: str = "qwen2.5:1.5b",
+def translate_ollama(segments: list[dict[str, Any]], model: str = "qwen2.5:0.5b",
                      endpoint: str = "http://127.0.0.1:11434") -> list[dict[str, Any]]:
     """Translate dialogue in short context windows; output remains one row per source segment."""
     import urllib.request
@@ -434,7 +434,7 @@ def main() -> int:
     p = sub.add_parser("synthesize"); p.add_argument("engine", choices=["vits", "oron"]); p.add_argument("text"); p.add_argument("output"); p.add_argument("model_dir"); p.add_argument("--speaker", default="female")
     p = sub.add_parser("list-voices"); p.add_argument("model_dir")
     p = sub.add_parser("synthesize-batch"); p.add_argument("engine", choices=["vits", "oron"]); p.add_argument("segments_json"); p.add_argument("output_dir"); p.add_argument("model_dir"); p.add_argument("--speaker", default="female")
-    p = sub.add_parser("translate"); p.add_argument("transcript_json"); p.add_argument("--model", default="qwen2.5:1.5b")
+    p = sub.add_parser("translate"); p.add_argument("transcript_json"); p.add_argument("--model", default="qwen2.5:0.5b")
     p.add_argument("--endpoint", default="http://127.0.0.1:11434")
     args = parser.parse_args()
     try:
