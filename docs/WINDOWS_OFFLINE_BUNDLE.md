@@ -61,9 +61,11 @@ optional local import. Ollama and the chosen translation model have separate ter
 Python wheels, PyTorch, FFmpeg and codec builds have independent licenses.
 
 ## Status
-This repository contains packaging contracts, a fail-closed model payload validator and
-an end-to-end offline acceptance runner. The multi-GB Windows runtime/model payload is not
-yet staged in this repository. The ordinary CI artifact is a core installer, not a fully
-offline installer. The dedicated offline-release CI job stays skipped until the payload is
-present and passes validation. A genuine offline pass requires execution on a Windows PC
-with networking physically disconnected; GitHub CI syntax/build success alone cannot prove it.
+The repository now includes a Windows x64 payload builder, pinned inference dependency
+sets, Hugging Face revision/checksum locking, a fail-closed validator and a manual
+GitHub Actions offline-release workflow. The multi-GB payload is intentionally generated
+at build time and is not committed to Git. The normal CI installer remains a core installer.
+Run the Actions workflow manually with `build_offline=true` to download the payload,
+validate it and produce a separate fully offline NSIS artifact. The actual model inference
+and final MP4 test still must be performed on a clean Windows PC with networking physically
+disconnected; a successful download or installer build is not proof of offline inference.
