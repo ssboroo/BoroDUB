@@ -1,4 +1,4 @@
-name: BoroDUB CI
+name: BoroDUB CI # [build-offline] retry after Coqui TTS fix
 on:
   push:
     branches: [main, "work/**"]
