@@ -1,81 +1,160 @@
 #!/usr/bin/env python3
-"""Post-install offline runtime smoke test. Run with networking disconnected."""
+"""Full post-install offline acceptance: ASR -> Mongolian translation -> male/female TTS -> MP4."""
 from __future__ import annotations
-import argparse,json,os,subprocess,tempfile,time,urllib.request
+import argparse, json, os, subprocess, tempfile, time, urllib.request
 from pathlib import Path
-def run(cmd,env):
- return subprocess.run(cmd,env=env,capture_output=True,text=True,timeout=180)
+
+def run(cmd, env, timeout=900):
+    return subprocess.run([str(x) for x in cmd], env=env, capture_output=True,
+                          text=True, encoding="utf-8", errors="replace", timeout=timeout)
+
 def main():
- ap=argparse.ArgumentParser(); ap.add_argument("--root",type=Path,required=True); ap.add_argument("--worker",type=Path); a=ap.parse_args()
- root=a.root.resolve(); worker=(a.worker.resolve() if a.worker else root.parent/"engine/borodub_worker.py"); ff=root/"ffmpeg/bin/ffmpeg.exe"; fp=root/"ffmpeg/bin/ffprobe.exe"; ollama=root/"ollama/ollama.exe"; results=[]
- def ck(n,ok,d=""):
-  results.append({"name":n,"passed":bool(ok),"detail":d}); print(("PASS " if ok else "FAIL ")+n+(" — "+d if d else ""))
- for n,p in (("ffmpeg",ff),("ffprobe",fp),("ollama-runtime",ollama)): ck(n,p.is_file(),str(p))
- runtimes=[("python-core",root/"python/python.exe","import faster_whisper; import pyannote.audio; import torch"),
- ("python-vits",root/"python-vits/python.exe","import torch; import TTS"),
- ("python-oron",root/"python-oron/python.exe","import f5_tts; import oron_tts; import torch; import torchaudio; import vocos; import soundfile")]
- for name,exe,code in runtimes:
-  ck(name+"-runtime",exe.is_file(),str(exe))
-  if exe.is_file():
-   p=run([str(exe),"-I","-c",code],os.environ.copy()); ck(name+"-offline-packages",p.returncode==0,(p.stdout+p.stderr)[-900:])
- if ff.is_file() and fp.is_file():
-  env=os.environ.copy(); env.update({"PATH":str(ff.parent)+os.pathsep+env.get("PATH",""),"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1","HF_DATASETS_OFFLINE":"1","HF_HUB_DISABLE_TELEMETRY":"1","NO_PROXY":"*","no_proxy":"*"})
-  with tempfile.TemporaryDirectory(prefix="borodub-offline-") as td:
-   wav=Path(td)/"tone.wav"; g=run([str(ff),"-hide_banner","-loglevel","error","-y","-f","lavfi","-i","sine=frequency=440:duration=1","-ar","16000","-ac","1",str(wav)],env); ck("ffmpeg-audio-generation",g.returncode==0,g.stderr[-500:])
-   q=run([str(fp),"-v","error","-show_entries","format=duration","-of","json",str(wav)],env); ck("ffprobe-audio-inspection",q.returncode==0 and "duration" in q.stdout,q.stdout[-400:]+q.stderr[-400:])
-  ck("worker-script",worker.is_file(),str(worker))
-  if worker.is_file():
-   worker_env=env.copy(); worker_env.update({"BORODUB_FFMPEG":str(ff),"BORODUB_FFPROBE":str(fp),"BORODUB_ASR_MODEL_PATH":str(root/"models/asr/faster-whisper-small"),"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1"})
-   asr=run([str(root/"python/python.exe"),str(worker),"transcribe",str(wav),"--model-path",str(root/"models/asr/faster-whisper-small"),"--device","cpu","--compute-type","int8"],worker_env)
-   ck("offline-asr-inference",asr.returncode==0 and '"ok": true' in asr.stdout,(asr.stdout+asr.stderr)[-1000:])
-   voices=run([str(root/"python-vits/python.exe"),str(worker),"list-voices",str(root/"models/vits")],worker_env)
-   try:
-    names=json.loads(voices.stdout)["result"]["voices"]; voice=names[0] if names else ""
-   except Exception: voice=""
-   ck("vits-voice-catalog",bool(voice),(voices.stdout+voices.stderr)[-800:])
-   if voice:
-    out=Path(tempfile.gettempdir())/"borodub-vits-smoke.wav"
-    synth=run([str(root/"python-vits/python.exe"),str(worker),"synthesize","vits","Сайн байна уу.",str(out),str(root/"models/vits"),"--speaker",voice],worker_env)
-    ck("offline-vits-inference",synth.returncode==0 and out.is_file() and out.stat().st_size>1000,(synth.stdout+synth.stderr)[-1000:])
-   for gender in ("male","female"):
-    out=Path(tempfile.gettempdir())/("borodub-oron-"+gender+"-smoke.wav")
-    synth=run([str(root/"python-oron/python.exe"),str(worker),"synthesize","oron","Сайн байна уу.",str(out),str(root/"models/oron"),"--speaker",gender],worker_env)
-    ck("offline-oron-"+gender+"-inference",synth.returncode==0 and out.is_file() and out.stat().st_size>1000,(synth.stdout+synth.stderr)[-1000:])
-   diar=root/"models/diarization"
-   if diar.is_dir() and (diar/"LICENSE.txt").is_file():
-    result=run([str(root/"python/python.exe"),str(worker),"diarize",str(wav),str(diar)],worker_env)
-    ck("offline-diarization-inference",result.returncode==0,(result.stdout+result.stderr)[-1000:])
- asr=root/"models/asr/faster-whisper-small"; vits=root/"models/vits"; oron=root/"models/oron"
- trmeta=root/"models/translation/manifest.json"
- qwen_manifest=root/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b"
- ck("asr-model",asr.is_dir(),"local faster-whisper model")
- ck("vits-model",all((vits/x).is_file() for x in ("best_model.pth","config.json","speakers.pth")),"local Mongolian VITS")
- ck("oron-model",all((oron/x).is_file() for x in ("model.safetensors","vocab.txt","voices/male.wav","voices/male.txt","voices/female.wav","voices/female.txt")) and (oron/"vocos-mel-24khz").is_dir(),"OronTTS, both voice references and Vocos")
- ck("translation-model-manifest",trmeta.is_file() and qwen_manifest.is_file(),"Ollama Qwen2.5 7B model manifest")
- ck("translation-model-blobs",(root/"ollama/models/blobs").is_dir() and any((root/"ollama/models/blobs").iterdir()),"local Ollama model blobs")
- ck("diarization-import-slot",(root/"models/diarization").is_dir(),"optional user-imported model")
- # Run an actual local translation request. No external host is used.
- if ollama.is_file() and qwen_manifest.is_file():
-  ollama_env=os.environ.copy(); ollama_env.update({"OLLAMA_HOST":"127.0.0.1:11434","OLLAMA_MODELS":str(root/"ollama/models")})
-  proc=None
-  try:
-   proc=subprocess.Popen([str(ollama),"serve"],env=ollama_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-   ready=False
-   for _ in range(90):
+    ap=argparse.ArgumentParser()
+    ap.add_argument("--root",type=Path,required=True,help="Installed offline-runtime directory")
+    ap.add_argument("--media",type=Path,required=True,help="Real speech video used for offline end-to-end acceptance")
+    ap.add_argument("--worker",type=Path)
+    ap.add_argument("--output",type=Path,default=Path("borodub-offline-acceptance"))
+    a=ap.parse_args()
+    root=a.root.resolve(); media=a.media.resolve(); out=a.output.resolve()
+    worker=a.worker.resolve() if a.worker else root.parent/"engine"/"borodub_worker.py"
+    out.mkdir(parents=True,exist_ok=True)
+    ff=root/"ffmpeg/bin/ffmpeg.exe"; fp=root/"ffmpeg/bin/ffprobe.exe"
+    ollama=root/"ollama/ollama.exe"; ollama_models=root/"ollama/models"
+    core=root/"python/python.exe"; vits_py=root/"python-vits/python.exe"; oron_py=root/"python-oron/python.exe"
+    asr=root/"models/asr/faster-whisper-small"; vits=root/"models/vits"; oron=root/"models/oron"
+    results=[]
+    def ck(name,ok,detail=""):
+        results.append({"name":name,"passed":bool(ok),"detail":str(detail)[:1400]})
+        print(("PASS " if ok else "FAIL ")+name+(" — "+str(detail)[:300] if detail else ""))
+    def worker_call(py,*args,timeout=900):
+        return run([py,worker,*args],env,timeout)
+    ck("media-input",media.is_file(),media)
+    ck("worker-script",worker.is_file(),worker)
+    for name,path in (("ffmpeg",ff),("ffprobe",fp),("ollama-runtime",ollama),
+                      ("python-core",core),("python-vits",vits_py),("python-oron",oron_py)):
+        ck(name,path.is_file(),path)
+    for name,path,code in (
+        ("core-packages",core,"import faster_whisper, pyannote.audio, torch"),
+        ("vits-packages",vits_py,"import TTS, torch"),
+        ("oron-packages",oron_py,"import f5_tts, oron_tts, soundfile, torch, torchaudio, vocos"),
+    ):
+        if path.is_file():
+            p=run([path,"-I","-c",code],os.environ.copy(),180)
+            ck(name,p.returncode==0,(p.stdout+p.stderr)[-1000:])
+    ck("asr-model",asr.is_dir() and (asr/"model.bin").is_file(),asr)
+    ck("vits-model",all((vits/x).is_file() for x in ("best_model.pth","config.json","speakers.pth")),vits)
+    ck("oron-model",all((oron/x).is_file() for x in ("model.safetensors","vocab.txt","voices/male.wav","voices/male.txt","voices/female.wav","voices/female.txt")) and (oron/"vocos-mel-24khz").is_dir(),oron)
+    ck("translation-model", (ollama_models/"manifests/registry.ollama.ai/library/qwen2.5/7b").is_file()
+       and (ollama_models/"blobs").is_dir() and any((ollama_models/"blobs").iterdir()),ollama_models)
+    for rel in ("models/asr/LICENSE.txt","models/vits/LICENSE.txt","models/oron/LICENSE.txt",
+                "models/translation/LICENSE.txt","ollama/LICENSE.txt"):
+        ck("license:"+rel,(root/rel).is_file(),rel)
+    if not all(x["passed"] for x in results):
+        print(json.dumps({"release_ready":False,"checks":results},ensure_ascii=False,indent=2))
+        return 1
+    env=os.environ.copy()
+    env.update({
+        "PATH":str(ff.parent)+os.pathsep+str(root/"python")+os.pathsep+str(root/"python-vits")+os.pathsep+str(root/"python-oron")+os.pathsep+env.get("PATH",""),
+        "BORODUB_FFMPEG":str(ff),"BORODUB_FFPROBE":str(fp),
+        "BORODUB_ASR_MODEL_PATH":str(asr),"BORODUB_VITS_MODEL_DIR":str(vits),
+        "BORODUB_ORON_MODEL_DIR":str(oron),"BORODUB_ORON_VOCODER_PATH":str(oron/"vocos-mel-24khz"),
+        "OLLAMA_HOST":"127.0.0.1:11434","OLLAMA_MODELS":str(ollama_models),
+        "HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1","HF_DATASETS_OFFLINE":"1",
+        "HF_HUB_DISABLE_TELEMETRY":"1","DO_NOT_TRACK":"1","NO_PROXY":"*","no_proxy":"*",
+    })
+    ollama_proc=None
     try:
-     with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=2) as response:
-      ready=response.status==200
-     if ready: break
-    except Exception: time.sleep(1)
-   if ready:
-    payload=json.dumps({"model":"qwen2.5:7b","prompt":"Translate into Mongolian: Hello, how are you?","stream":False}).encode()
-    req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=payload,headers={"Content-Type":"application/json"})
-    with urllib.request.urlopen(req,timeout=240) as response: data=json.loads(response.read().decode("utf-8"))
-    ck("offline-translation-inference",bool(data.get("response","").strip()),"Qwen2.5 7B local inference")
-   else: ck("offline-translation-inference",False,"Ollama did not become ready")
-  except Exception as e: ck("offline-translation-inference",False,str(e))
-  finally:
-   if proc and proc.poll() is None: proc.terminate()
- report={"release_ready":all(x["passed"] for x in results if x["name"]!="diarization-import-slot"),"checks":results}; print(json.dumps(report,indent=2))
- return 0 if report["release_ready"] else 1
-if __name__=="__main__": raise SystemExit(main())
+        ollama_proc=subprocess.Popen([str(ollama),"serve"],env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+        ready=False
+        for _ in range(120):
+            try:
+                with urllib.request.urlopen("http://127.0.0.1:11434/api/tags",timeout=2) as response:
+                    ready=response.status==200
+                if ready: break
+            except Exception: time.sleep(1)
+        ck("ollama-local-ready",ready,"loopback-only local service")
+        if not ready: raise RuntimeError("Bundled Ollama did not become ready")
+        # Verify the model can actually generate a Mongolian translation without network access.
+        payload=json.dumps({"model":"qwen2.5:7b","prompt":"Translate into natural Mongolian Cyrillic: Hello, how are you?","stream":False}).encode()
+        req=urllib.request.Request("http://127.0.0.1:11434/api/generate",data=payload,headers={"Content-Type":"application/json"})
+        with urllib.request.urlopen(req,timeout=300) as response: tr=json.loads(response.read().decode("utf-8"))
+        ck("offline-qwen-inference",bool(tr.get("response","").strip()),tr.get("response",""))
+        # Actual ASR on the supplied real video; fail if the worker merely returns an extraction warning.
+        process=worker_call(core,"process",media,out/"asr","--device","cpu","--compute-type","int8",timeout=1800)
+        ck("offline-asr-command",process.returncode==0,(process.stdout+process.stderr)[-1200:])
+        if process.returncode: raise RuntimeError("ASR worker command failed")
+        envelope=json.loads(process.stdout)
+        trans=envelope.get("result",{}).get("transcription")
+        if not trans or not trans.get("segments"): raise RuntimeError("ASR produced no transcript segments; cannot validate end-to-end dubbing")
+        source_json=out/"source-transcript.json"
+        source_json.write_text(json.dumps(trans,ensure_ascii=False,indent=2),encoding="utf-8")
+        ck("offline-asr-inference",True,f'{len(trans["segments"])} segments; language={trans.get("language")}')
+        # Translation goes through the actual worker command, not a mocked/direct API shortcut.
+        translated=worker_call(core,"translate",source_json,"--model","qwen2.5:7b",timeout=1800)
+        ck("offline-translation-command",translated.returncode==0,(translated.stdout+translated.stderr)[-1200:])
+        if translated.returncode: raise RuntimeError("Translation worker failed")
+        translated_rows=json.loads(translated.stdout).get("result",{}).get("segments",[])
+        if not translated_rows or any(not x.get("translation","").strip() for x in translated_rows):
+            raise RuntimeError("Translation returned empty segment(s)")
+        ck("offline-mongolian-translation",True,f"{len(translated_rows)} translated segments")
+        # Force both fixed licensed Oron voices to be exercised in the same batch.
+        batch=[]
+        for i,item in enumerate(translated_rows):
+            line=(item.get("translation") or "").strip()
+            if not line: continue
+            batch.append({**item,"id":i,"text":line,"voice":"male" if i%2==0 else "female"})
+        batch_json=out/"translated-batch.json"
+        batch_json.write_text(json.dumps(batch,ensure_ascii=False,indent=2),encoding="utf-8")
+        tts=worker_call(oron_py,"synthesize-batch","oron",batch_json,out/"voice-stems",oron,"--speaker","female",timeout=3600)
+        ck("offline-male-female-tts",tts.returncode==0,(tts.stdout+tts.stderr)[-1400:])
+        if tts.returncode: raise RuntimeError("OronTTS batch synthesis failed")
+        tts_result=json.loads(tts.stdout).get("result",{})
+        stems=tts_result.get("segments",[])
+        if not stems: raise RuntimeError("TTS produced no audio stems")
+        by_id={int(x["id"]):x["path"] for x in stems}
+        render_rows=[]
+        for item in batch:
+            if int(item["id"]) in by_id:
+                render_rows.append({**item,"audio_path":by_id[int(item["id"])]})
+        if not any(x["voice"]=="male" for x in render_rows) or not any(x["voice"]=="female" for x in render_rows):
+            raise RuntimeError("Both male and female TTS outputs were not produced")
+        ck("both-voice-files",True,f"{len(render_rows)} stems")
+        render_json=out/"render-segments.json"
+        render_json.write_text(json.dumps(render_rows,ensure_ascii=False,indent=2),encoding="utf-8")
+        dialogue=out/"dialogue-stem.wav"
+        p=worker_call(core,"render-dialogue",render_json,dialogue)
+        ck("dialogue-render",p.returncode==0,(p.stdout+p.stderr)[-1000:])
+        if p.returncode: raise RuntimeError("Dialogue stem render failed")
+        master=out/"master.wav"
+        p=worker_call(core,"mix",dialogue,master,"--target-lufs","-16")
+        ck("audio-master",p.returncode==0,(p.stdout+p.stderr)[-1000:])
+        if p.returncode: raise RuntimeError("Audio mastering failed")
+        srt=out/"mongolian.srt"
+        p=worker_call(core,"make-srt",render_json,srt)
+        ck("subtitle-export",p.returncode==0,(p.stdout+p.stderr)[-800:])
+        if p.returncode: raise RuntimeError("SRT export failed")
+        final=out/"BoroDUB_OFFLINE_ACCEPTANCE.mp4"
+        p=worker_call(core,"export",media,master,final,"--subtitles",srt,timeout=1800)
+        ck("mp4-export",p.returncode==0,(p.stdout+p.stderr)[-1000:])
+        if p.returncode: raise RuntimeError("MP4 export failed")
+        probe=worker_call(core,"probe",final)
+        ck("final-mp4-probe",probe.returncode==0 and final.is_file() and final.stat().st_size>100000,
+           (probe.stdout+probe.stderr)[-1000:])
+        if probe.returncode: raise RuntimeError("Final MP4 probe failed")
+        (out/"acceptance-report.json").write_text(json.dumps({"release_ready":True,"checks":results,
+            "input":str(media),"output":str(final),"output_bytes":final.stat().st_size},ensure_ascii=False,indent=2),encoding="utf-8")
+        print(json.dumps({"release_ready":True,"checks":results,"output":str(final),
+                          "output_bytes":final.stat().st_size},ensure_ascii=False,indent=2))
+        return 0
+    except Exception as exc:
+        ck("end-to-end-pipeline",False,exc)
+        print(json.dumps({"release_ready":False,"checks":results},ensure_ascii=False,indent=2))
+        return 1
+    finally:
+        if ollama_proc and ollama_proc.poll() is None:
+            ollama_proc.terminate()
+            try: ollama_proc.wait(timeout=10)
+            except subprocess.TimeoutExpired: ollama_proc.kill()
+
+if __name__=="__main__":
+    raise SystemExit(main())
