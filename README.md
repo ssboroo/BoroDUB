@@ -26,6 +26,9 @@
 ## Pipeline
 Import → probe → extract → multilingual ASR → speaker diarization → editable transcript/timestamps → Mongolian translation → per-line character voice assignment → batch TTS → dialogue stem fit → music/SFX ducking and mastering → SRT + MP4 export.
 
+## Windows fully offline packaging
+See [Windows offline bundle guide](docs/WINDOWS_OFFLINE_BUNDLE.md). The repository now includes a fail-closed payload validator and a post-install offline smoke test. A complete installer requires the full Windows runtime/model payload to be assembled and license-cleared before staging; the current CI installer is not yet fully offline.
+
 ## Development
 Requirements: Node.js LTS, Rust stable, Python, FFmpeg/FFprobe. See [engine README](engine/README.md) for runtime/model-pack setup.
 
