@@ -1,0 +1,42 @@
+{
+  "catalog_version": 1,
+  "reviewed_at": "2026-12-12",
+  "models": [
+    {
+      "id": "mongolian-vits-bokhbat",
+      "version": "61ec0fb022be472719954a2ee29949da33c32cfd",
+      "task": "tts",
+      "source": "https://huggingface.co/Bokhbat/mongolian-vits-tts",
+      "revision": "61ec0fb022be472719954a2ee29949da33c32cfd",
+      "sha256": "3b58dc4f2481a9338a0679e9bb15c22d5c5ad785deb270796cc4abe7f58f47b4",
+      "size_bytes": null,
+      "code_license": "MPL-2.0 runtime candidate; audit Coqui TTS source separately",
+      "weights_license": "Apache-2.0 model-card declaration",
+      "dataset_terms": "Speaker-data provenance and voice consent require review before commercial distribution.",
+      "commercial_use": "conditional",
+      "redistribution": "conditional",
+      "attribution": "Bokhbat — Mongolian VITS TTS",
+      "languages": ["mn"],
+      "minimum_ram_gb": 8,
+      "status": "manual-review"
+    },
+    {
+      "id": "oron-tts-mongolian",
+      "version": "4a1a5a94012f9349bea5ea1e708208a813d2b451",
+      "task": "tts",
+      "source": "https://huggingface.co/btsee/oron-tts",
+      "revision": "4a1a5a94012f9349bea5ea1e708208a813d2b451",
+      "sha256": "7c5c9f86c92ef22d62e9ca8e3d169e6f15c48d15f8fc7c517590091347d8997a",
+      "size_bytes": null,
+      "code_license": "MIT (GitHub repository pyproject declaration)",
+      "weights_license": "CC-BY-4.0 model-card declaration",
+      "dataset_terms": "Two fixed reference voices; Common Voice contributors did not consent to cloning their individual voices. Do not use for arbitrary voice cloning.",
+      "commercial_use": "conditional",
+      "redistribution": "conditional",
+      "attribution": "OronTTS contributors; CC-BY-4.0 attribution required",
+      "languages": ["mn"],
+      "minimum_ram_gb": 8,
+      "status": "manual-review"
+    }
+  ]
+}
