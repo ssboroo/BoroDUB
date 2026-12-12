@@ -1,0 +1,4 @@
+# Optional local OronTTS runtime. Upstream currently requires Python 3.12.
+f5-tts @ git+https://github.com/SWivid/F5-TTS.git
+oron-tts @ git+https://github.com/btseee/oron-tts.git
+soundfile>=0.12.0
