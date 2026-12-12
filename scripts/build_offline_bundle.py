@@ -44,6 +44,10 @@ def validate(source):
       elif f.stat().st_size != int(item.get("size",-1)) or digest(f) != item.get("sha256"):
        errors.append("Locked model file integrity mismatch: "+str(f))
   except Exception as e: errors.append("Invalid model-lock.json: "+str(e))
+ payload_bytes=sum(p.stat().st_size for p in source.rglob("*") if p.is_file())
+ max_bytes=3*1024**3
+ if payload_bytes>max_bytes:
+  errors.append("Expanded offline payload exceeds 3 GiB budget: %.2f GiB"%(payload_bytes/1024**3))
  for rel in spec["license_notices"]:
   if not (source/rel).is_file(): errors.append("Missing model license notice: "+rel)
  if not any((source/"ffmpeg"/n).exists() for n in ("LICENSE","LICENSES","LICENSES.txt","COPYING")):
@@ -86,7 +90,7 @@ def main():
   print("OFFLINE BUNDLE BLOCKED:")
   for e in errors: print(" -",e)
   return 1
- if a.validate_only: print("Offline payload validation passed."); return 0
+ if a.validate_only: print("Offline payload validation passed (<= 3 GiB expanded payload)."); return 0
  if src == a.dest.resolve():
   a.dest.mkdir(parents=True,exist_ok=True)
   (a.dest/"SHA256SUMS.json").write_text(json.dumps(integrity,indent=2)+"\n",encoding="utf-8")
@@ -94,5 +98,5 @@ def main():
   if a.dest.exists(): shutil.rmtree(a.dest)
   a.dest.parent.mkdir(parents=True,exist_ok=True); shutil.copytree(src,a.dest)
   (a.dest/"SHA256SUMS.json").write_text(json.dumps(integrity,indent=2)+"\n",encoding="utf-8")
- print("Staged verified offline payload:",a.dest); return 0
+ print("Staged verified offline payload (<= 3 GiB):",a.dest); return 0
 if __name__=="__main__": raise SystemExit(main())
