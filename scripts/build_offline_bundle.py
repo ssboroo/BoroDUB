@@ -61,8 +61,8 @@ def validate(source):
       if not (source/"ollama/models/blobs"/("sha256-"+dg.split(":",1)[1])).is_file():
        errors.append("Ollama model blob missing: "+dg)
     expected=str(meta.get("digest","")).strip()
-    if expected and expected not in digests and expected.removeprefix("sha256:") not in [x.removeprefix("sha256:") for x in digests]:
-     errors.append("Translation manifest digest does not match the bundled Ollama manifest layers")
+    if expected and expected.removeprefix("sha256:") != digest(ollama_manifest):
+     errors.append("Translation manifest digest does not match the bundled Ollama tag manifest SHA-256")
   except Exception as e: errors.append("Invalid translation model manifest: "+str(e))
  diar=source/"models/diarization"
  if diar.exists() and not (diar/"LICENSE.txt").is_file():
