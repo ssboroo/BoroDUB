@@ -192,6 +192,65 @@ def synthesize(engine: str, text: str, output: str, model_dir: str, speaker: str
     raise RuntimeError("Дэмжигдээгүй TTS engine. vits эсвэл oron сонгоно уу.")
 
 
+def synthesize_batch(engine: str, segments: list[dict[str, Any]], output_dir: str,
+                    model_dir: str, default_voice: str) -> dict[str, Any]:
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    results = []
+    if engine == "vits":
+        root = Path(model_dir)
+        required = [root / "best_model.pth", root / "config.json", root / "speakers.pth"]
+        if not all(p.is_file() for p in required):
+            raise RuntimeError("VITS model pack дутуу байна.")
+        try:
+            from TTS.utils.synthesizer import Synthesizer
+        except ImportError as exc:
+            raise RuntimeError("VITS runtime missing. Install engine/requirements-vits.txt") from exc
+        import torch
+        synth = Synthesizer(str(required[0]), str(required[1]), str(required[2]), use_cuda=torch.cuda.is_available())
+        voices = list(getattr(synth.tts_model.speaker_manager, "speaker_names", None) or [])
+        for index, item in enumerate(segments):
+            voice = item.get("voice") or default_voice
+            if voice not in voices:
+                raise RuntimeError(f"VITS voice ID олдсонгүй: {voice}")
+            target = out / f"line_{int(item.get('id', index)):05d}.wav"
+            synth.save_wav(synth.tts(item["text"], speaker_name=voice), str(target))
+            results.append({"id": item.get("id", index), "voice": voice, "path": str(target.resolve())})
+    elif engine == "oron":
+        root = Path(model_dir)
+        checkpoint, vocab = root / "model.safetensors", root / "vocab.txt"
+        if not all(p.is_file() for p in (checkpoint, vocab)):
+            raise RuntimeError("OronTTS model.safetensors эсвэл vocab.txt алга.")
+        os.environ["HF_HUB_OFFLINE"] = "1"
+        os.environ["TRANSFORMERS_OFFLINE"] = "1"
+        os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+        try:
+            import soundfile as sf
+            from f5_tts.api import F5TTS
+            from oron_tts.text import MongolianNormalizer
+        except ImportError as exc:
+            raise RuntimeError("OronTTS runtime missing. Install engine/requirements-oron.txt") from exc
+        normalizer = MongolianNormalizer()
+        tts = F5TTS(model="F5TTS_v1_Base", ckpt_file=str(checkpoint), vocab_file=str(vocab), use_ema=False)
+        for index, item in enumerate(segments):
+            voice = item.get("voice") or default_voice or "female"
+            if voice not in ("male", "female"):
+                raise RuntimeError("OronTTS voice male эсвэл female байх ёстой.")
+            ref = root / "voices" / f"{voice}.wav"
+            ref_text = root / "voices" / f"{voice}.txt"
+            if not ref.is_file() or not ref_text.is_file():
+                raise RuntimeError(f"OronTTS {voice} reference voice pack дутуу.")
+            normalized = normalizer.normalize(item["text"], strict=True)
+            wav, sr, _ = tts.infer(ref_file=str(ref), ref_text=ref_text.read_text(encoding="utf-8").strip(),
+                gen_text=normalized, nfe_step=32, cfg_strength=2.0, sway_sampling_coef=-1.0, seed=0)
+            target = out / f"line_{int(item.get('id', index)):05d}.wav"
+            sf.write(str(target), wav, sr)
+            results.append({"id": item.get("id", index), "voice": voice, "path": str(target.resolve()), "sample_rate": int(sr)})
+    else:
+        raise RuntimeError("Дэмжигдээгүй TTS engine.")
+    return {"generated": len(results), "items": results}
+
+
 def translate_ollama(segments: list[dict[str, Any]], model: str = "qwen2.5:7b",
                      endpoint: str = "http://127.0.0.1:11434") -> list[dict[str, Any]]:
     import urllib.request
@@ -270,6 +329,7 @@ def main() -> int:
     p = sub.add_parser("export"); p.add_argument("source"); p.add_argument("master_audio"); p.add_argument("output"); p.add_argument("--subtitles"); p.add_argument("--video-codec", default="libx264")
     p = sub.add_parser("synthesize"); p.add_argument("engine", choices=["vits", "oron"]); p.add_argument("text"); p.add_argument("output"); p.add_argument("model_dir"); p.add_argument("--speaker", default="female")
     p = sub.add_parser("list-voices"); p.add_argument("model_dir")
+    p = sub.add_parser("synthesize-batch"); p.add_argument("engine", choices=["vits", "oron"]); p.add_argument("segments_json"); p.add_argument("output_dir"); p.add_argument("model_dir"); p.add_argument("--speaker", default="female")
     p = sub.add_parser("translate"); p.add_argument("transcript_json"); p.add_argument("--model", default="qwen2.5:7b")
     p.add_argument("--endpoint", default="http://127.0.0.1:11434")
     args = parser.parse_args()
@@ -292,6 +352,10 @@ def main() -> int:
             result = synthesize(args.engine, args.text, args.output, args.model_dir, args.speaker)
         elif args.command == "list-voices":
             result = {"voices": list_vits_voices(args.model_dir)}
+        elif args.command == "synthesize-batch":
+            with open(args.segments_json, encoding="utf-8") as f:
+                batch_segments = json.load(f)
+            result = synthesize_batch(args.engine, batch_segments, args.output_dir, args.model_dir, args.speaker)
         else:
             with open(args.transcript_json, encoding="utf-8") as f:
                 source = json.load(f)
