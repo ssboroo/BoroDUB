@@ -15,8 +15,12 @@ fn call_worker(args: &[&str]) -> Result<serde_json::Value, String> {
 }
 
 fn call_worker_with_env(args: &[&str], envs: &[(String, String)]) -> Result<serde_json::Value, String> {
+    call_worker_with_runtime(args, None, envs)
+}
+
+fn call_worker_with_runtime(args: &[&str], python_override: Option<String>, envs: &[(String, String)]) -> Result<serde_json::Value, String> {
     let worker = worker_path()?;
-    let python = std::env::var("BORODUB_PYTHON").unwrap_or_else(|_| "python".into());
+    let python = python_override.unwrap_or_else(|| std::env::var("BORODUB_PYTHON").unwrap_or_else(|_| "python".into()));
     let mut command = Command::new(python);
     command.arg(worker).args(args);
     for (key, value) in envs { command.env(key, value); }
@@ -88,7 +92,9 @@ async fn synthesize_segment(app: tauri::AppHandle, engine: String, text: String,
         std::fs::create_dir_all(&output_dir).map_err(|e| format!("Audio хавтас үүсгэхэд алдаа: {e}"))?;
         let model = model_dir.to_string_lossy().to_string();
         let out = output.to_string_lossy().to_string();
-        call_worker(&["synthesize", &engine, &text, &out, &model, "--speaker", &voice])
+        let python_var = if engine == "oron" { "BORODUB_PYTHON_ORON" } else { "BORODUB_PYTHON_VITS" };
+        let python = std::env::var(python_var).ok();
+        call_worker_with_runtime(&["synthesize", &engine, &text, &out, &model, "--speaker", &voice], python, &[])
     }).await.map_err(|e| format!("TTS worker task алдаа: {e}"))?
 }
 
@@ -112,7 +118,9 @@ async fn synthesize_batch(app: tauri::AppHandle, engine: String, segments: Vec<s
         let model = model_dir.to_string_lossy().to_string();
         let input = input_json.to_string_lossy().to_string();
         let output = output_dir.to_string_lossy().to_string();
-        call_worker(&["synthesize-batch", &engine, &input, &output, &model, "--speaker", &voice])
+        let python_var = if engine == "oron" { "BORODUB_PYTHON_ORON" } else { "BORODUB_PYTHON_VITS" };
+        let python = std::env::var(python_var).ok();
+        call_worker_with_runtime(&["synthesize-batch", &engine, &input, &output, &model, "--speaker", &voice], python, &[])
     }).await.map_err(|e| format!("Batch TTS worker task алдаа: {e}"))?
 }
 
