@@ -35,9 +35,15 @@ Use packaging/windows/offline-pack.example.json as the required file checklist:
 4. Run python scripts/build_offline_bundle.py --validate-only, then run it without
    that flag to stage into src-tauri/offline-runtime/.
 5. Build NSIS and inspect the installed payload directory.
-6. Disconnect networking on a clean Windows PC and run
-   python scripts/offline_smoke_test.py --root "<install-dir>\\offline-runtime".
-7. Complete real Mongolian speech acceptance in docs/ACCEPTANCE_TESTS.md.
+6. Install on a clean Windows x64 PC, copy a real speech-containing MP4 to that PC,
+   physically disconnect Wi-Fi/Ethernet, then run the installed worker acceptance script:
+   `python scripts/offline_smoke_test.py --root "<install-dir>\\offline-runtime" --media "<test-video.mp4>" --output "<acceptance-output>"`.
+   The test executes bundled Ollama/Qwen inference, faster-whisper ASR, Mongolian translation,
+   VITS inference, OronTTS male/female batch synthesis, dialogue rendering, mastering,
+   SRT creation and final MP4 export. It writes `acceptance-report.json` and the output MP4.
+7. Confirm the final MP4 has both video and audio streams and review the actual Mongolian
+   speech, voice assignment and timing. A passing synthetic media test is not a substitute.
+8. Complete real Mongolian speech acceptance in docs/ACCEPTANCE_TESTS.md.
 
 ## Model and licensing cautions
 VITS declares Apache-2.0 but speaker-data provenance/redistribution rights still need
@@ -47,5 +53,9 @@ optional local import. Ollama and the chosen translation model have separate ter
 Python wheels, PyTorch, FFmpeg and codec builds have independent licenses.
 
 ## Status
-This repository contains packaging contracts and validation tools, not the multi-GB
-runtime/model payload. The existing CI installer is not yet a fully offline installer.
+This repository contains packaging contracts, a fail-closed model payload validator and
+an end-to-end offline acceptance runner. The multi-GB Windows runtime/model payload is not
+yet staged in this repository. The ordinary CI artifact is a core installer, not a fully
+offline installer. The dedicated offline-release CI job stays skipped until the payload is
+present and passes validation. A genuine offline pass requires execution on a Windows PC
+with networking physically disconnected; GitHub CI syntax/build success alone cannot prove it.
