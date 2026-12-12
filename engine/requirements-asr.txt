@@ -1,3 +1,4 @@
 # Lightweight multilingual ASR runtime for BoroDUB Lite (no PyTorch / diarization).
 numpy==1.26.4
 faster-whisper==1.1.1
+requests==2.32.5
