@@ -29,20 +29,15 @@ USER_AGENT = "BoroDUB-Offline-Packager/1.0"
 PYTHON_BUILDS = {
     "python": ("3.12.10", "python312"),
     "python-vits": ("3.11.9", "python311"),
-    "python-oron": ("3.12.10", "python312"),
 }
 HF_MODELS = {
-    "asr": ("Systran/faster-whisper-small", ["model.bin", "config.json", "tokenizer.json", "vocabulary.txt", "README.md"]),
+    "asr": ("Systran/faster-whisper-base", ["model.bin", "config.json", "tokenizer.json", "vocabulary.txt", "README.md"]),
     "vits": ("Bokhbat/mongolian-vits-tts", ["best_model.pth", "config.json", "speakers.pth", "README.md"]),
-    "oron": ("btsee/oron-tts", ["model.safetensors", "vocab.txt", "voices/male.wav", "voices/male.txt", "voices/female.wav", "voices/female.txt", "README.md"]),
-    "vocos": ("charactr/vocos-mel-24khz", ["config.yaml", "pytorch_model.bin", "README.md"]),
 }
 LICENSES = {
     "asr": ("MIT", "https://huggingface.co/Systran/faster-whisper-small"),
     "vits": ("Apache-2.0", "https://huggingface.co/Bokhbat/mongolian-vits-tts"),
-    "oron": ("CC-BY-4.0", "https://huggingface.co/btsee/oron-tts"),
-    "vocos": ("MIT", "https://huggingface.co/charactr/vocos-mel-24khz"),
-    "translation": ("Apache-2.0", "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct"),
+    "translation": ("Apache-2.0", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct"),
 }
 
 def say(message: str) -> None:
@@ -136,14 +131,6 @@ def install_embedded_python(name: str, version: str, stem: str, requirements: Pa
            "--extra-index-url", "https://download.pytorch.org/whl/cpu", "-r", str(requirements)]
     say(f"Installing locked packages into {name}; this can take a while.")
     subprocess.run(cmd, check=True, env=env)
-    if name == "python-oron":
-        # Install inference packages only; avoid optional training/UI and bitsandbytes extras.
-        source_packages = [
-            "https://github.com/SWivid/F5-TTS/archive/aed054c8d7f5f2ad1d9e87901b45bb8b1edbe3ba.zip",
-            "https://github.com/btsee/oron-tts/archive/494c3940518cf2246fec5833b45da1a78acd7f03.zip",
-        ]
-        subprocess.run([str(exe), "-m", "pip", "install", "--no-deps", "--no-cache-dir", *source_packages],
-                       check=True, env=env)
     frozen = subprocess.run([str(exe), "-m", "pip", "freeze"], check=True, capture_output=True,
                             text=True, encoding="utf-8", errors="replace", env=env).stdout
     (runtime / "requirements.lock.txt").write_text(frozen, encoding="utf-8")
@@ -151,11 +138,7 @@ def install_embedded_python(name: str, version: str, stem: str, requirements: Pa
     stamp.write_text(req_hash + "\n", encoding="utf-8")
     probe = subprocess.run([str(exe), "-I", "-c", "import sys; print(sys.version); import site; print(site.getsitepackages())"],
                            check=True, capture_output=True, text=True, encoding="utf-8", env=env)
-    import_check = {
-        "python": "import faster_whisper, pyannote.audio, torch",
-        "python-vits": "import TTS, torch",
-        "python-oron": "import f5_tts, oron_tts, soundfile, torch, torchaudio, vocos",
-    }[name]
+    import_check = {"python": "import faster_whisper", "python-vits": "import TTS, torch"}[name]
     subprocess.run([str(exe), "-m", "pip", "check"], check=True, env=env)
     subprocess.run([str(exe), "-I", "-c", import_check], check=True, env=env)
     say(f"{name} ready: {probe.stdout.strip().replace(os.linesep, ' | ')}")
@@ -225,9 +208,7 @@ def prepare_models(root: Path) -> None:
     models = root / "models"
     locks = {}
     for key, (repo_id, files) in HF_MODELS.items():
-        folder = {"asr": models/"asr"/"faster-whisper-small",
-                  "vits": models/"vits", "oron": models/"oron",
-                  "vocos": models/"oron"/"vocos-mel-24khz"}[key]
+        folder = {"asr": models/"asr"/"faster-whisper-base", "vits": models/"vits"}[key]
         lock = download_hf_snapshot(repo_id, files, folder)
         locks[key] = lock
         if key in LICENSES:
@@ -303,28 +284,28 @@ def prepare_ollama(root: Path) -> None:
             except Exception: time.sleep(1)
         if not ready:
             raise RuntimeError("Bundled Ollama service did not start")
-        say("Pulling Qwen2.5 7B into the offline model store (several GB).")
-        subprocess.run([str(exe), "pull", "qwen2.5:7b"], check=True, env=env, timeout=14400)
+        say("Pulling compact Qwen2.5 1.5B into the offline model store.")
+        subprocess.run([str(exe), "pull", "qwen2.5:1.5b"], check=True, env=env, timeout=14400)
     finally:
         proc.terminate()
         try: proc.wait(timeout=20)
         except subprocess.TimeoutExpired: proc.kill()
-    manifest = model_root / "manifests" / "registry.ollama.ai" / "library" / "qwen2.5" / "7b"
+    manifest = model_root / "manifests" / "registry.ollama.ai" / "library" / "qwen2.5" / "1.5b"
     if not manifest.is_file():
-        raise RuntimeError("Ollama pull completed without the qwen2.5:7b manifest")
+        raise RuntimeError("Ollama pull completed without the qwen2.5:1.5b manifest")
     (root / "models" / "translation").mkdir(parents=True, exist_ok=True)
     (root / "models" / "translation" / "manifest.json").write_text(json.dumps({
-        "model": "qwen2.5", "tag": "7b", "digest": sha256(manifest),
+        "model": "qwen2.5", "tag": "1.5b", "digest": sha256(manifest),
         "license": "Apache-2.0", "source": "https://ollama.com/library/qwen2.5",
         "ollama_manifest": "ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b"
     }, indent=2) + "\n", encoding="utf-8")
     write_license(root / "models" / "translation" / "LICENSE.txt",
-                  "Qwen2.5 7B translation model", "Apache-2.0",
-                  "https://huggingface.co/Qwen/Qwen2.5-7B-Instruct")
+                  "Qwen2.5 1.5B translation model", "Apache-2.0",
+                  "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct")
 
 def verify_licenses(root: Path) -> None:
     # Keep all upstream provenance in the bundle, not just in the source repository.
-    for rel in ("models/asr/LICENSE.txt", "models/vits/LICENSE.txt", "models/oron/LICENSE.txt",
+    for rel in ("models/asr/LICENSE.txt", "models/vits/LICENSE.txt",
                 "models/translation/LICENSE.txt", "ollama/LICENSE.txt"):
         if not (root / rel).is_file():
             raise RuntimeError(f"Required license/provenance notice missing: {rel}")
@@ -337,7 +318,6 @@ def main() -> int:
     ap.add_argument("--dest", type=Path, default=ROOT/"src-tauri"/"offline-runtime")
     ap.add_argument("--python-core-version", default=PYTHON_BUILDS["python"][0])
     ap.add_argument("--python-vits-version", default=PYTHON_BUILDS["python-vits"][0])
-    ap.add_argument("--python-oron-version", default=PYTHON_BUILDS["python-oron"][0])
     ap.add_argument("--skip-python", action="store_true", help="Reuse already prepared runtimes")
     ap.add_argument("--skip-models", action="store_true", help="Reuse already downloaded model snapshots")
     ap.add_argument("--skip-ffmpeg", action="store_true")
@@ -354,7 +334,6 @@ def main() -> int:
     if not args.skip_python:
         install_embedded_python("python", args.python_core_version, "python312", ROOT/"engine"/"requirements-asr.txt", root)
         install_embedded_python("python-vits", args.python_vits_version, "python311", ROOT/"engine"/"requirements-vits.txt", root)
-        install_embedded_python("python-oron", args.python_oron_version, "python312", ROOT/"engine"/"requirements-oron.txt", root)
     if not args.skip_models:
         prepare_models(root)
     if not args.skip_ffmpeg:
