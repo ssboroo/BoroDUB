@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://borodub.local/schemas/model-pack.schema.json",
+  "title": "BoroDUB Model Pack Manifest",
+  "type": "object",
+  "required": ["id", "version", "task", "source", "sha256", "size_bytes", "code_license", "weights_license", "commercial_use", "redistribution", "languages", "status"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9._-]+$"},
+    "version": {"type": "string"},
+    "task": {"enum": ["asr", "tts", "translation", "diarization", "vad", "separation", "alignment", "enhancement"]},
+    "source": {"type": "string", "format": "uri"},
+    "revision": {"type": "string"},
+    "sha256": {"type": "string", "pattern": "^[a-fA-F0-9]{64}$"},
+    "size_bytes": {"type": "integer", "minimum": 1},
+    "code_license": {"type": "string"},
+    "weights_license": {"type": "string"},
+    "dataset_terms": {"type": "string"},
+    "commercial_use": {"enum": ["allowed", "prohibited", "conditional", "unknown"]},
+    "redistribution": {"enum": ["allowed", "prohibited", "conditional", "unknown"]},
+    "attribution": {"type": "string"},
+    "languages": {"type": "array", "items": {"type": "string"}},
+    "minimum_ram_gb": {"type": "number", "minimum": 0},
+    "minimum_vram_gb": {"type": "number", "minimum": 0},
+    "status": {"enum": ["candidate", "manual-review", "approved", "rejected"]}
+  },
+  "additionalProperties": false
+}
