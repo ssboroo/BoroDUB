@@ -11,7 +11,9 @@ The current VITS and OronTTS dependency stacks target different Python versions 
 can conflict. Bundle separate embeddable environments: python/ (3.12 base + ASR),
 python-vits/ (3.11 + Coqui TTS/PyTorch), and python-oron/ (3.12 + F5-TTS/soundfile).
 Each must include its own Lib/site-packages and python*._pth with import site enabled.
-The app worker must launch the matching runtime for each engine.
+The app worker must launch the matching runtime for each engine. The current automated
+packager installs CPU-only PyTorch wheels in all three runtimes for a predictable offline
+baseline; NVIDIA CUDA acceleration is not part of this payload yet.
 
 ## Payload layout
 Use packaging/windows/offline-pack.example.json as the required file checklist:
