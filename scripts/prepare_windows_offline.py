@@ -209,7 +209,7 @@ def prepare_models(root: Path) -> None:
 
 def prepare_ffmpeg(root: Path) -> None:
     ffmpeg_root = root / "ffmpeg"
-    if (ffmpeg_root / "bin" / "ffmpeg.exe").is_file() and (ffmpeg_root / "bin" / "ffprobe.exe").is_file():
+    if (ffmpeg_root / "bin" / "ffmpeg.exe").is_file() and (ffmpeg_root / "bin" / "ffprobe.exe").is_file() and (ffmpeg_root / "LICENSES.txt").is_file():
         say("FFmpeg runtime already present")
         return
     url, name = github_latest_asset("BtbN/FFmpeg-Builds",
@@ -241,7 +241,7 @@ def prepare_ffmpeg(root: Path) -> None:
 def prepare_ollama(root: Path) -> None:
     ollama_root = root / "ollama"
     exe = ollama_root / "ollama.exe"
-    if not exe.is_file():
+    if not exe.is_file() or not (ollama_root / "lib" / "ollama").is_dir():
         url, name = github_latest_asset("ollama/ollama",
             lambda n: n.lower() in ("ollama-windows-amd64.zip", "ollama-windows-amd64-rocm.zip"))
         archive = download(url, root / "_downloads" / name)
