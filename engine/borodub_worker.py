@@ -76,7 +76,7 @@ def main() -> int:
     p = sub.add_parser("extract"); p.add_argument("media"); p.add_argument("output")
     p = sub.add_parser("transcribe"); p.add_argument("audio"); p.add_argument("--model", default="small")
     p.add_argument("--device", default="auto"); p.add_argument("--compute-type", default="int8")
-    p = sub.add_parser("translate"); p.add_argument("transcript_json"); p.add_argument("--model", default="qwen2.5:7b")
+    p = sub.add_parser("process"); p.add_argument("media"); p.add_argument("output_dir"); p.add_argument("--model", default="small")\n    p.add_argument("--device", default="auto"); p.add_argument("--compute-type", default="int8")\n    p = sub.add_parser("translate"); p.add_argument("transcript_json"); p.add_argument("--model", default="qwen2.5:7b")
     p.add_argument("--endpoint", default="http://127.0.0.1:11434")
     args = parser.parse_args()
     try:
