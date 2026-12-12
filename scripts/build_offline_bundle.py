@@ -35,7 +35,7 @@ def validate(source):
  for rel in ("model.safetensors","vocab.txt","voices/male.wav","voices/male.txt","voices/female.wav","voices/female.txt"):
   if not (oron/rel).is_file(): errors.append("OronTTS asset missing: "+str(oron/rel))
  vocoder=oron/"vocos-mel-24khz"
- for rel in ("config.json","model.safetensors","preprocessor_config.json"):
+ for rel in ("config.yaml","pytorch_model.bin"):
   if not (vocoder/rel).is_file(): errors.append("Vocos model file missing: "+str(vocoder/rel))
  model_lock=source/"models/model-lock.json"
  if not model_lock.is_file():
