@@ -6,8 +6,8 @@ from pathlib import Path
 def run(cmd,env):
  return subprocess.run(cmd,env=env,capture_output=True,text=True,timeout=180)
 def main():
- ap=argparse.ArgumentParser(); ap.add_argument("--root",type=Path,required=True); a=ap.parse_args()
- root=a.root.resolve(); ff=root/"ffmpeg/bin/ffmpeg.exe"; fp=root/"ffmpeg/bin/ffprobe.exe"; ollama=root/"ollama/ollama.exe"; results=[]
+ ap=argparse.ArgumentParser(); ap.add_argument("--root",type=Path,required=True); ap.add_argument("--worker",type=Path); a=ap.parse_args()
+ root=a.root.resolve(); worker=(a.worker.resolve() if a.worker else root.parent/"engine/borodub_worker.py"); ff=root/"ffmpeg/bin/ffmpeg.exe"; fp=root/"ffmpeg/bin/ffprobe.exe"; ollama=root/"ollama/ollama.exe"; results=[]
  def ck(n,ok,d=""):
   results.append({"name":n,"passed":bool(ok),"detail":d}); print(("PASS " if ok else "FAIL ")+n+(" — "+d if d else ""))
  for n,p in (("ffmpeg",ff),("ffprobe",fp),("ollama-runtime",ollama)): ck(n,p.is_file(),str(p))
@@ -23,6 +23,24 @@ def main():
   with tempfile.TemporaryDirectory(prefix="borodub-offline-") as td:
    wav=Path(td)/"tone.wav"; g=run([str(ff),"-hide_banner","-loglevel","error","-y","-f","lavfi","-i","sine=frequency=440:duration=1","-ar","16000","-ac","1",str(wav)],env); ck("ffmpeg-audio-generation",g.returncode==0,g.stderr[-500:])
    q=run([str(fp),"-v","error","-show_entries","format=duration","-of","json",str(wav)],env); ck("ffprobe-audio-inspection",q.returncode==0 and "duration" in q.stdout,q.stdout[-400:]+q.stderr[-400:])
+  ck("worker-script",worker.is_file(),str(worker))
+  if worker.is_file():
+   worker_env=env.copy(); worker_env.update({"BORODUB_FFMPEG":str(ff),"BORODUB_FFPROBE":str(fp),"BORODUB_ASR_MODEL_PATH":str(root/"models/asr/faster-whisper-small"),"HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1"})
+   asr=run([str(root/"python/python.exe"),str(worker),"transcribe",str(wav),"--model-path",str(root/"models/asr/faster-whisper-small"),"--device","cpu","--compute-type","int8"],worker_env)
+   ck("offline-asr-inference",asr.returncode==0 and '"ok": true' in asr.stdout,(asr.stdout+asr.stderr)[-1000:])
+   voices=run([str(root/"python-vits/python.exe"),str(worker),"list-voices",str(root/"models/vits")],worker_env)
+   try:
+    names=json.loads(voices.stdout)["result"]["voices"]; voice=names[0] if names else ""
+   except Exception: voice=""
+   ck("vits-voice-catalog",bool(voice),(voices.stdout+voices.stderr)[-800:])
+   if voice:
+    out=Path(tempfile.gettempdir())/"borodub-vits-smoke.wav"
+    synth=run([str(root/"python-vits/python.exe"),str(worker),"synthesize","vits","Сайн байна уу.",str(out),str(root/"models/vits"),"--speaker",voice],worker_env)
+    ck("offline-vits-inference",synth.returncode==0 and out.is_file() and out.stat().st_size>1000,(synth.stdout+synth.stderr)[-1000:])
+   for gender in ("male","female"):
+    out=Path(tempfile.gettempdir())/("borodub-oron-"+gender+"-smoke.wav")
+    synth=run([str(root/"python-oron/python.exe"),str(worker),"synthesize","oron","Сайн байна уу.",str(out),str(root/"models/oron"),"--speaker",gender],worker_env)
+    ck("offline-oron-"+gender+"-inference",synth.returncode==0 and out.is_file() and out.stat().st_size>1000,(synth.stdout+synth.stderr)[-1000:])
  asr=root/"models/asr/faster-whisper-small"; vits=root/"models/vits"; oron=root/"models/oron"
  trmeta=root/"models/translation/manifest.json"
  qwen_manifest=root/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b"
