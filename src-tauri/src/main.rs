@@ -40,21 +40,25 @@ fn probe_media(path: String) -> Result<serde_json::Value, String> {
 }
 
 #[tauri::command]
-fn process_media(app: tauri::AppHandle, path: String) -> Result<serde_json::Value, String> {
+async fn process_media(app: tauri::AppHandle, path: String) -> Result<serde_json::Value, String> {
     if !Path::new(&path).is_file() { return Err("Сонгосон медиа файл олдсонгүй.".into()); }
     let workspace = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?
         .join("projects").join("current").join("artifacts");
-    std::fs::create_dir_all(&workspace).map_err(|e| format!("Ажлын хавтас үүсгэхэд алдаа: {e}"))?;
     let media = path;
-    let output = workspace.to_string_lossy().to_string();
-    call_worker(&["process", &media, &output, "--device", "auto", "--compute-type", "int8"])
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&workspace).map_err(|e| format!("Ажлын хавтас үүсгэхэд алдаа: {e}"))?;
+        let output = workspace.to_string_lossy().to_string();
+        call_worker(&["process", &media, &output, "--device", "auto", "--compute-type", "int8"])
+    }).await.map_err(|e| format!("Media worker task алдаа: {e}"))?
 }
 
 #[tauri::command]
-fn translate_transcript(transcript_json: String, model: Option<String>) -> Result<serde_json::Value, String> {
+async fn translate_transcript(transcript_json: String, model: Option<String>) -> Result<serde_json::Value, String> {
     if !Path::new(&transcript_json).is_file() { return Err("Transcript JSON олдсонгүй.".into()); }
     let model_name = model.unwrap_or_else(|| "qwen2.5:7b".into());
-    call_worker(&["translate", &transcript_json, "--model", &model_name])
+    tauri::async_runtime::spawn_blocking(move || {
+        call_worker(&["translate", &transcript_json, "--model", &model_name])
+    }).await.map_err(|e| format!("Translation worker task алдаа: {e}"))?
 }
 
 fn main() {
