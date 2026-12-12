@@ -34,7 +34,7 @@
     },
     {
       "id": "asr",
-      "path": "models/asr/faster-whisper-base",
+      "path": "models/asr/faster-whisper-tiny",
       "kind": "directory"
     },
     {
@@ -69,7 +69,7 @@
     },
     {
       "id": "translation-qwen25-manifest",
-      "path": "ollama/models/manifests/registry.ollama.ai/library/qwen2.5/1.5b",
+      "path": "ollama/models/manifests/registry.ollama.ai/library/qwen2.5/0.5b",
       "kind": "file"
     },
     {
@@ -128,5 +128,10 @@
     "ollama/LICENSE.txt"
   ],
   "integrity": "SHA256SUMS.json",
-  "note": "BoroDUB Lite: two isolated Python runtimes, Whisper Base multilingual ASR, Mongolian VITS, FFmpeg and Qwen2.5 1.5B local translation. OronTTS is an optional add-on and is not part of the Lite installer."
+  "note": "BoroDUB Lite: two isolated Python runtimes, Whisper Tiny multilingual ASR, Mongolian VITS, FFmpeg and Qwen2.5 0.5B local translation. OronTTS is an optional add-on and is not part of the Lite installer.",
+  "size_budget": {
+    "installer_max_bytes": 3221225472,
+    "enforce": true,
+    "note": "Fail the packaging step if the final NSIS installer exceeds 3 GiB."
+  }
 }
