@@ -238,7 +238,7 @@ fn main() {
                     ("BORODUB_PYTHON_VITS", vits_python),
                     ("BORODUB_FFMPEG", ffmpeg_dir.join("ffmpeg.exe")),
                     ("BORODUB_FFPROBE", ffmpeg_dir.join("ffprobe.exe")),
-                    ("BORODUB_ASR_MODEL_PATH", runtime.join("models").join("asr").join("faster-whisper-small")),
+                    ("BORODUB_ASR_MODEL_PATH", runtime.join("models").join("asr").join("faster-whisper-base")),
                     ("BORODUB_VITS_MODEL_DIR", runtime.join("models").join("vits")),
                     ("BORODUB_ORON_MODEL_DIR", runtime.join("models").join("oron")),
                     ("BORODUB_ORON_VOCODER_PATH", runtime.join("models").join("oron").join("vocos-mel-24khz")),
