@@ -11,7 +11,7 @@ def main():
  def ck(n,ok,d=""):
   results.append({"name":n,"passed":bool(ok),"detail":d}); print(("PASS " if ok else "FAIL ")+n+(" — "+d if d else ""))
  for n,p in (("ffmpeg",ff),("ffprobe",fp),("ollama-runtime",ollama)): ck(n,p.is_file(),str(p))
- runtimes=[("python-core",root/"python/python.exe","import faster_whisper"),
+ runtimes=[("python-core",root/"python/python.exe","import faster_whisper; import pyannote.audio; import torch"),
  ("python-vits",root/"python-vits/python.exe","import torch; import TTS"),
  ("python-oron",root/"python-oron/python.exe","import f5_tts; import soundfile")]
  for name,exe,code in runtimes:
@@ -46,7 +46,7 @@ def main():
  qwen_manifest=root/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b"
  ck("asr-model",asr.is_dir(),"local faster-whisper model")
  ck("vits-model",all((vits/x).is_file() for x in ("best_model.pth","config.json","speakers.pth")),"local Mongolian VITS")
- ck("oron-model",all((oron/x).is_file() for x in ("model.safetensors","vocab.txt")) and (oron/"vocos-mel-24khz").is_dir(),"OronTTS plus Vocos")
+ ck("oron-model",all((oron/x).is_file() for x in ("model.safetensors","vocab.txt","voices/male.wav","voices/male.txt","voices/female.wav","voices/female.txt")) and (oron/"vocos-mel-24khz").is_dir(),"OronTTS, both voice references and Vocos")
  ck("translation-model-manifest",trmeta.is_file() and qwen_manifest.is_file(),"Ollama Qwen2.5 7B model manifest")
  ck("translation-model-blobs",(root/"ollama/models/blobs").is_dir() and any((root/"ollama/models/blobs").iterdir()),"local Ollama model blobs")
  ck("diarization-import-slot",(root/"models/diarization").is_dir(),"optional user-imported model")
