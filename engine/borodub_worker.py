@@ -159,9 +159,10 @@ def synthesize_oron(text: str, output: str, model_dir: str, voice: str = "female
     if voice not in ("male", "female"):
         raise RuntimeError("OronTTS voice male эсвэл female байх ёстой.")
     checkpoint, vocab = root / "model.safetensors", root / "vocab.txt"
+    vocoder = Path(os.environ.get("BORODUB_ORON_VOCODER_PATH", str(root / "vocos-mel-24khz")))
     reference, reference_text = root / "voices" / f"{voice}.wav", root / "voices" / f"{voice}.txt"
-    if not all(p.is_file() for p in (checkpoint, vocab, reference, reference_text)):
-        raise RuntimeError("OronTTS model pack-д model.safetensors, vocab.txt болон voices файлууд шаардлагатай.")
+    if not all(p.is_file() for p in (checkpoint, vocab, reference, reference_text)) or not vocoder.is_dir():
+        raise RuntimeError("OronTTS pack-д model.safetensors, vocab.txt, voices болон local vocos-mel-24khz folder шаардлагатай.")
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["TRANSFORMERS_OFFLINE"] = "1"
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
@@ -172,7 +173,7 @@ def synthesize_oron(text: str, output: str, model_dir: str, voice: str = "female
     except ImportError as exc:
         raise RuntimeError("OronTTS runtime missing. Install engine/requirements-oron.txt") from exc
     normalized = MongolianNormalizer().normalize(text, strict=True)
-    tts = F5TTS(model="F5TTS_v1_Base", ckpt_file=str(checkpoint), vocab_file=str(vocab), use_ema=False)
+    tts = F5TTS(model="F5TTS_v1_Base", ckpt_file=str(checkpoint), vocab_file=str(vocab), use_ema=False, vocoder_local_path=str(vocoder))
     wav, sample_rate, _ = tts.infer(
         ref_file=str(reference), ref_text=reference_text.read_text(encoding="utf-8").strip(),
         gen_text=normalized, nfe_step=32, cfg_strength=2.0, sway_sampling_coef=-1.0, seed=0)
@@ -219,8 +220,9 @@ def synthesize_batch(engine: str, segments: list[dict[str, Any]], output_dir: st
     elif engine == "oron":
         root = Path(model_dir)
         checkpoint, vocab = root / "model.safetensors", root / "vocab.txt"
-        if not all(p.is_file() for p in (checkpoint, vocab)):
-            raise RuntimeError("OronTTS model.safetensors эсвэл vocab.txt алга.")
+        vocoder = Path(os.environ.get("BORODUB_ORON_VOCODER_PATH", str(root / "vocos-mel-24khz")))
+        if not all(p.is_file() for p in (checkpoint, vocab)) or not vocoder.is_dir():
+            raise RuntimeError("OronTTS pack-д model.safetensors, vocab.txt болон local vocoder folder шаардлагатай.")
         os.environ["HF_HUB_OFFLINE"] = "1"
         os.environ["TRANSFORMERS_OFFLINE"] = "1"
         os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
@@ -231,7 +233,7 @@ def synthesize_batch(engine: str, segments: list[dict[str, Any]], output_dir: st
         except ImportError as exc:
             raise RuntimeError("OronTTS runtime missing. Install engine/requirements-oron.txt") from exc
         normalizer = MongolianNormalizer()
-        tts = F5TTS(model="F5TTS_v1_Base", ckpt_file=str(checkpoint), vocab_file=str(vocab), use_ema=False)
+        tts = F5TTS(model="F5TTS_v1_Base", ckpt_file=str(checkpoint), vocab_file=str(vocab), use_ema=False, vocoder_local_path=str(vocoder))
         for index, item in enumerate(segments):
             voice = item.get("voice") or default_voice or "female"
             if voice not in ("male", "female"):
