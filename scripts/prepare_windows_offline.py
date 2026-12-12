@@ -101,8 +101,10 @@ def github_latest_asset(repo: str, predicate) -> tuple[str, str]:
 def install_embedded_python(name: str, version: str, stem: str, requirements: Path, destination: Path) -> None:
     runtime = destination / name
     exe = runtime / "python.exe"
-    if exe.is_file() and (runtime / "requirements.lock.txt").is_file():
-        say(f"Runtime already prepared: {name}")
+    req_hash = sha256(requirements)
+    stamp = runtime / ".borodub-requirements.sha256"
+    if exe.is_file() and (runtime / "requirements.lock.txt").is_file() and stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == req_hash:
+        say(f"Runtime already prepared with matching requirements: {name}")
         return
     archive = destination / "_downloads" / f"python-{version}-embed-amd64.zip"
     download(f"https://www.python.org/ftp/python/{version}/python-{version}-embed-amd64.zip", archive)
@@ -132,6 +134,7 @@ def install_embedded_python(name: str, version: str, stem: str, requirements: Pa
     frozen = subprocess.run([str(exe), "-m", "pip", "freeze"], check=True, capture_output=True,
                             text=True, encoding="utf-8", errors="replace", env=env).stdout
     (runtime / "requirements.lock.txt").write_text(frozen, encoding="utf-8")
+    stamp.write_text(req_hash + "\n", encoding="utf-8")
     probe = subprocess.run([str(exe), "-I", "-c", "import sys; print(sys.version); import site; print(site.getsitepackages())"],
                            check=True, capture_output=True, text=True, encoding="utf-8", env=env)
     say(f"{name} ready: {probe.stdout.strip().replace(os.linesep, ' | ')}")
@@ -295,7 +298,7 @@ def main() -> int:
     root = args.source.resolve()
     root.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(root).free
-    say(f"Free disk space: {free/1024**3:.1f} GiB. Full offline build needs substantial space.")
+    say(f"Free disk space: {free/1024**3:.1f} GiB. Payload + staging + NSIS build need substantial space.")
     if free < 18 * 1024**3:
         raise SystemExit("At least 18 GiB free disk space is required; free space and retry.")
     if not args.skip_python:
