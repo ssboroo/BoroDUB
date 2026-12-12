@@ -9,9 +9,7 @@
       "kind": "file",
       "python": "3.12",
       "packages": [
-        "faster_whisper",
-        "pyannote.audio",
-        "torch"
+        "faster_whisper"
       ]
     },
     {
@@ -22,20 +20,6 @@
       "packages": [
         "TTS",
         "torch"
-      ]
-    },
-    {
-      "id": "python-oron",
-      "path": "python-oron/python.exe",
-      "kind": "file",
-      "python": "3.12",
-      "packages": [
-        "f5_tts",
-        "oron_tts",
-        "soundfile",
-        "torch",
-        "torchaudio",
-        "vocos"
       ]
     },
     {
@@ -50,7 +34,7 @@
     },
     {
       "id": "asr",
-      "path": "models/asr/faster-whisper-small",
+      "path": "models/asr/faster-whisper-base",
       "kind": "directory"
     },
     {
@@ -66,31 +50,6 @@
     {
       "id": "vits-speakers",
       "path": "models/vits/speakers.pth",
-      "kind": "file"
-    },
-    {
-      "id": "oron-checkpoint",
-      "path": "models/oron/model.safetensors",
-      "kind": "file"
-    },
-    {
-      "id": "oron-vocab",
-      "path": "models/oron/vocab.txt",
-      "kind": "file"
-    },
-    {
-      "id": "oron-vocos",
-      "path": "models/oron/vocos-mel-24khz",
-      "kind": "directory"
-    },
-    {
-      "id": "oron-male-reference",
-      "path": "models/oron/voices/male.wav",
-      "kind": "file"
-    },
-    {
-      "id": "oron-female-reference",
-      "path": "models/oron/voices/female.wav",
       "kind": "file"
     },
     {
@@ -110,23 +69,13 @@
     },
     {
       "id": "translation-qwen25-manifest",
-      "path": "ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b",
+      "path": "ollama/models/manifests/registry.ollama.ai/library/qwen2.5/1.5b",
       "kind": "file"
     },
     {
       "id": "translation-qwen25-blobs",
       "path": "ollama/models/blobs",
       "kind": "directory"
-    },
-    {
-      "id": "oron-male-reference-text",
-      "path": "models/oron/voices/male.txt",
-      "kind": "file"
-    },
-    {
-      "id": "oron-female-reference-text",
-      "path": "models/oron/voices/female.txt",
-      "kind": "file"
     },
     {
       "id": "python-core-lock",
@@ -136,11 +85,6 @@
     {
       "id": "python-vits-lock",
       "path": "python-vits/requirements.lock.txt",
-      "kind": "file"
-    },
-    {
-      "id": "python-oron-lock",
-      "path": "python-oron/requirements.lock.txt",
       "kind": "file"
     },
     {
@@ -177,11 +121,6 @@
       "id": "python-vits-notices",
       "path": "python-vits/THIRD_PARTY_NOTICES.txt",
       "kind": "file"
-    },
-    {
-      "id": "python-oron-notices",
-      "path": "python-oron/THIRD_PARTY_NOTICES.txt",
-      "kind": "file"
     }
   ],
   "optional": [
@@ -195,10 +134,9 @@
   "license_notices": [
     "models/asr/LICENSE.txt",
     "models/vits/LICENSE.txt",
-    "models/oron/LICENSE.txt",
     "models/translation/LICENSE.txt",
     "ollama/LICENSE.txt"
   ],
   "integrity": "SHA256SUMS.json",
-  "note": "Template. Each Python runtime has an isolated dependency set. Translation manifest must identify exact Ollama model tag, upstream revision, digest and license."
+  "note": "BoroDUB Lite: two isolated Python runtimes, Whisper Base multilingual ASR, Mongolian VITS, FFmpeg and Qwen2.5 1.5B local translation. OronTTS is an optional add-on and is not part of the Lite installer."
 }
