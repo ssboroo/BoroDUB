@@ -127,8 +127,21 @@ def install_embedded_python(name: str, version: str, stem: str, requirements: Pa
     env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
     env["PIP_NO_CACHE_DIR"] = "1"
     subprocess.run([str(exe), str(get_pip), "--no-warn-script-location"], check=True, env=env)
+    if name == "python-vits":
+        # Coqui TTS 0.22's setup.py imports NumPy while pip is resolving build
+        # requirements. Its isolated PEP 517 build env does not contain NumPy,
+        # so seed the embedded runtime and disable build isolation for this
+        # legacy source distribution.
+        subprocess.run(
+            [str(exe), "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check",
+             "numpy==1.26.4", "Cython<3", "setuptools<81", "wheel"],
+            check=True, env=env,
+        )
     cmd = [str(exe), "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check",
-           "--extra-index-url", "https://download.pytorch.org/whl/cpu", "-r", str(requirements)]
+           "--extra-index-url", "https://download.pytorch.org/whl/cpu"]
+    if name == "python-vits":
+        cmd.append("--no-build-isolation")
+    cmd.extend(["-r", str(requirements)])
     say(f"Installing locked packages into {name}; this can take a while.")
     subprocess.run(cmd, check=True, env=env)
     frozen = subprocess.run([str(exe), "-m", "pip", "freeze"], check=True, capture_output=True,
