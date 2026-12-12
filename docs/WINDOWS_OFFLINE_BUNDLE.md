@@ -27,14 +27,22 @@ Use packaging/windows/offline-pack.example.json as the required file checklist:
 - models/diarization/: optional user-imported model with license and source revision.
 
 ## Build procedure
-1. Assemble the payload on Windows x64 from official sources and pin all versions,
-   revisions and SHA-256 hashes.
-2. Review redistribution terms. Do not include gated weights without approvals or
-   non-commercial weights in commercial distribution.
-3. Add all model cards, license notices, attribution and voice-data consent records.
-4. Run python scripts/build_offline_bundle.py --validate-only, then run it without
-   that flag to stage into src-tauri/offline-runtime/.
-5. Build NSIS and inspect the installed payload directory.
+1. On Windows 10/11 x64, install host Python 3.12 and ensure at least 18 GiB free disk.
+2. Run `py -3.12 scripts/prepare_windows_offline.py`. The packager creates isolated
+   Python 3.12/3.11 embeddable runtimes, installs the pinned inference dependencies,
+   downloads and revision-locks the ASR/VITS/OronTTS/Vocos Hugging Face snapshots,
+   downloads FFmpeg LGPL and portable Ollama, pulls `qwen2.5:7b`, records provenance
+   and SHA-256 checksums, then runs the fail-closed validator and stages the payload.
+   Re-run the same command to resume Hugging Face/Ollama downloads; use `--skip-python`,
+   `--skip-models`, `--skip-ffmpeg`, or `--skip-ollama` only when that component is already
+   complete and verified. The package installer can be run from an elevated or normal
+   PowerShell window; administrator rights are not required for the embedded runtimes.
+3. Review `offline-runtime/models/model-lock.json`, `offline-runtime/SHA256SUMS.json`,
+   the package `requirements.lock.txt` files and all upstream model-card terms.
+4. Review redistribution terms. Do not include gated weights without approvals or
+   non-commercial weights in commercial distribution. The downloader writes provenance
+   notices; these do not replace a legal review of every dependency and model license.
+5. Build NSIS using `npm run tauri:build` and inspect the installed payload directory.
 6. Install on a clean Windows x64 PC, copy a real speech-containing MP4 to that PC,
    physically disconnect Wi-Fi/Ethernet, then run the installed worker acceptance script:
    `python scripts/offline_smoke_test.py --root "<install-dir>\\offline-runtime" --media "<test-video.mp4>" --output "<acceptance-output>"`.
