@@ -86,6 +86,16 @@ def main():
         envelope=json.loads(process.stdout)
         trans=envelope.get("result",{}).get("transcription")
         if not trans or not trans.get("segments"): raise RuntimeError("ASR produced no transcript segments; cannot validate end-to-end dubbing")
+        # Verify the separately bundled Mongolian VITS checkpoint with a real local utterance.
+        catalog=worker_call(vits_py, 'list-voices', vits, timeout=1200)
+        ck('offline-vits-catalog', catalog.returncode==0, (catalog.stdout+catalog.stderr)[-1000:])
+        if catalog.returncode: raise RuntimeError('VITS voice catalog failed')
+        vits_names=json.loads(catalog.stdout).get('result',{}).get('voices',[])
+        if not vits_names: raise RuntimeError('VITS returned no speaker IDs')
+        vits_wav=out/'vits-smoke.wav'
+        vits_result=worker_call(vits_py, 'synthesize', 'vits', 'Монгол хэлний дуу оруулалтын туршилт.', vits_wav, vits, '--speaker', vits_names[0], timeout=1800)
+        ck('offline-vits-inference', vits_result.returncode==0 and vits_wav.is_file() and vits_wav.stat().st_size>1000, (vits_result.stdout+vits_result.stderr)[-1000:])
+        if vits_result.returncode: raise RuntimeError('VITS synthesis failed')
         source_json=out/"source-transcript.json"
         source_json.write_text(json.dumps(trans,ensure_ascii=False,indent=2),encoding="utf-8")
         ck("offline-asr-inference",True,f'{len(trans["segments"])} segments; language={trans.get("language")}')
