@@ -16,34 +16,28 @@ def validate(source):
   p=source/item["path"]; ok=p.is_dir() if item["kind"]=="directory" else p.is_file()
   if not ok: errors.append("Missing required %s: %s"%(item["id"],p))
   elif p.is_file(): files.append({"id":item["id"],"path":item["path"],"sha256":digest(p)})
- for runtime in ("python","python-vits","python-oron"):
+ for runtime in ("python","python-vits"):
   home=source/runtime; exe=home/"python.exe"
   if not exe.is_file(): continue
   pths=list(home.glob("*._pth"))
   if not pths or not any("import site" in x.read_text(encoding="utf-8",errors="ignore") for x in pths):
    errors.append(runtime+": enable import site in python*._pth")
   site=home/"Lib/site-packages"
-  packages={"python":["faster_whisper","pyannote","torch"],"python-vits":["TTS","torch"],"python-oron":["f5_tts","oron_tts","soundfile","torch","torchaudio","vocos"]}[runtime]
+  packages={"python":["faster_whisper"],"python-vits":["TTS","torch"]}[runtime]
   for module in packages:
    if not (site/module).exists() and not list(site.glob(module+"-*.dist-info")):
     errors.append(runtime+": missing package "+module)
  # Model packs must contain their actual weight/tokenizer files, not just empty folders.
- asr=source/"models/asr/faster-whisper-small"
+ asr=source/"models/asr/faster-whisper-base"
  for rel in ("model.bin","config.json","tokenizer.json","vocabulary.txt"):
   if not (asr/rel).is_file(): errors.append("ASR model file missing: "+str(asr/rel))
- oron=source/"models/oron"
- for rel in ("model.safetensors","vocab.txt","voices/male.wav","voices/male.txt","voices/female.wav","voices/female.txt"):
-  if not (oron/rel).is_file(): errors.append("OronTTS asset missing: "+str(oron/rel))
- vocoder=oron/"vocos-mel-24khz"
- for rel in ("config.yaml","pytorch_model.bin"):
-  if not (vocoder/rel).is_file(): errors.append("Vocos model file missing: "+str(vocoder/rel))
- model_lock=source/"models/model-lock.json"
+  model_lock=source/"models/model-lock.json"
  if not model_lock.is_file():
   errors.append("Missing models/model-lock.json with upstream revisions and file checksums")
  else:
   try:
    lock=json.loads(model_lock.read_text(encoding="utf-8"))
-   for key in ("asr","vits","oron","vocos"):
+   for key in ("asr","vits"):
     if key not in lock or not lock[key].get("revision"): errors.append("Model lock missing revision: "+key)
     else:
      folder={"asr":source/"models/asr/faster-whisper-small","vits":source/"models/vits",
@@ -64,9 +58,9 @@ def validate(source):
    meta=json.loads(translation.read_text(encoding="utf-8"))
    for key in ("model","tag","digest","license","source"):
     if not meta.get(key): errors.append("Translation manifest missing field: "+key)
-   if meta.get("model") != "qwen2.5" or meta.get("tag") != "7b":
-    errors.append("Bundled translation model must match worker default qwen2.5:7b")
-   ollama_manifest=source/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b"
+   if meta.get("model") != "qwen2.5" or meta.get("tag") != "1.5b":
+    errors.append("Bundled translation model must match worker default qwen2.5:1.5b")
+   ollama_manifest=source/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/1.5b"
    if ollama_manifest.is_file():
     om=json.loads(ollama_manifest.read_text(encoding="utf-8"))
     layers=[om.get("config",{})]+om.get("layers",[])
