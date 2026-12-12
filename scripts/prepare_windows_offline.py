@@ -35,7 +35,7 @@ HF_MODELS = {
     "vits": ("Bokhbat/mongolian-vits-tts", ["best_model.pth", "config.json", "speakers.pth", "README.md"]),
 }
 LICENSES = {
-    "asr": ("MIT", "https://huggingface.co/Systran/faster-whisper-small"),
+    "asr": ("MIT", "https://huggingface.co/Systran/faster-whisper-base"),
     "vits": ("Apache-2.0", "https://huggingface.co/Bokhbat/mongolian-vits-tts"),
     "translation": ("Apache-2.0", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct"),
 }
