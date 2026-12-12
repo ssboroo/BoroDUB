@@ -146,6 +146,7 @@ def install_embedded_python(name: str, version: str, stem: str, requirements: Pa
     frozen = subprocess.run([str(exe), "-m", "pip", "freeze"], check=True, capture_output=True,
                             text=True, encoding="utf-8", errors="replace", env=env).stdout
     (runtime / "requirements.lock.txt").write_text(frozen, encoding="utf-8")
+    collect_python_licenses(runtime)
     stamp.write_text(req_hash + "\n", encoding="utf-8")
     probe = subprocess.run([str(exe), "-I", "-c", "import sys; print(sys.version); import site; print(site.getsitepackages())"],
                            check=True, capture_output=True, text=True, encoding="utf-8", env=env)
@@ -157,6 +158,30 @@ def install_embedded_python(name: str, version: str, stem: str, requirements: Pa
     subprocess.run([str(exe), "-m", "pip", "check"], check=True, env=env)
     subprocess.run([str(exe), "-I", "-c", import_check], check=True, env=env)
     say(f"{name} ready: {probe.stdout.strip().replace(os.linesep, ' | ')}")
+
+def collect_python_licenses(runtime: Path) -> None:
+    site = runtime / "Lib" / "site-packages"
+    lines = ["BoroDUB bundled Python third-party package notices", ""]
+    for dist in sorted(site.glob("*.dist-info")):
+        metadata = dist / "METADATA"
+        if not metadata.is_file():
+            continue
+        raw = metadata.read_text(encoding="utf-8", errors="replace")
+        fields = {}
+        for line in raw.splitlines():
+            if line.startswith(("Name:", "Version:", "License:", "License-Expression:")):
+                key, value = line.split(":", 1)
+                fields[key] = value.strip()
+        lines.append("{} {}".format(fields.get("Name", dist.name), fields.get("Version", "")))
+        lines.append("License: {}".format(fields.get("License-Expression", fields.get("License", "See package metadata"))))
+        license_dir = dist / "licenses"
+        if license_dir.is_dir():
+            for license_file in sorted(license_dir.rglob("*")):
+                if license_file.is_file():
+                    lines.append("--- {} ---".format(license_file.relative_to(dist).as_posix()))
+                    lines.append(license_file.read_text(encoding="utf-8", errors="replace"))
+        lines.append("")
+    (runtime / "THIRD_PARTY_NOTICES.txt").write_text("\n".join(lines), encoding="utf-8")
 
 def download_hf_snapshot(repo_id: str, allow: list[str], target: Path) -> dict:
     try:
