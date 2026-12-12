@@ -22,7 +22,12 @@ fn call_worker_with_runtime(args: &[&str], python_override: Option<String>, envs
     let worker = worker_path()?;
     let python = python_override.unwrap_or_else(|| std::env::var("BORODUB_PYTHON").unwrap_or_else(|_| "python".into()));
     let mut command = Command::new(python);
-    command.arg(worker).args(args);
+    command.arg(worker).args(args)
+        .env("HF_HUB_OFFLINE", "1")
+        .env("TRANSFORMERS_OFFLINE", "1")
+        .env("HF_DATASETS_OFFLINE", "1")
+        .env("HF_HUB_DISABLE_TELEMETRY", "1")
+        .env("DO_NOT_TRACK", "1");
     for (key, value) in envs { command.env(key, value); }
     let output = command.output()
         .map_err(|e| format!("Worker эхлүүлэх боломжгүй: {e}"))?;
@@ -96,7 +101,7 @@ async fn process_media(app: tauri::AppHandle, path: String) -> Result<serde_json
         std::fs::create_dir_all(&workspace).map_err(|e| format!("Ажлын хавтас үүсгэхэд алдаа: {e}"))?;
         let output = workspace.to_string_lossy().to_string();
         let mut envs = Vec::new();
-        if asr_model.is_dir() { envs.push(("BORODUB_ASR_MODEL_PATH".to_string(), asr_model.to_string_lossy().to_string())); }
+        if asr_model.join("model.bin").is_file() && asr_model.join("config.json").is_file() { envs.push(("BORODUB_ASR_MODEL_PATH".to_string(), asr_model.to_string_lossy().to_string())); }
         if diarization_model.is_dir() { envs.push(("BORODUB_DIARIZATION_MODEL".to_string(), diarization_model.to_string_lossy().to_string())); }
         call_worker_with_env(&["process", &media, &output, "--device", "auto", "--compute-type", "int8"], &envs)
     }).await.map_err(|e| format!("Media worker task алдаа: {e}"))?
@@ -253,11 +258,12 @@ fn main() {
                     std::env::set_var("PATH", path);
                 }
                 let ollama = runtime.join("ollama").join("ollama.exe");
-                let ollama_models = runtime.join("models").join("translation").join("ollama-models");
+                let ollama_models = runtime.join("ollama").join("models");
                 if ollama.is_file() {
                     let _ = Command::new(ollama).arg("serve")
                         .env("OLLAMA_HOST", "127.0.0.1:11434")
-                        .env("OLLAMA_MODELS", ollama_models)
+                         .env("OLLAMA_MODELS", ollama_models)
+                        .env("OLLAMA_NO_CLOUD", "1")
                         .spawn();
                 }
             }
