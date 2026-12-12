@@ -83,11 +83,15 @@ def download(url: str, dest: Path) -> Path:
 
 def extract_zip(archive: Path, destination: Path) -> None:
     destination.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(archive) as zf:
-        bad = zf.testzip()
-        if bad:
-            raise RuntimeError(f"Corrupt ZIP member: {bad}")
-        zf.extractall(destination)
+    try:
+        with zipfile.ZipFile(archive) as zf:
+            bad = zf.testzip()
+            if bad:
+                raise RuntimeError(f"Corrupt ZIP member: {bad}")
+            zf.extractall(destination)
+    except (zipfile.BadZipFile, RuntimeError):
+        archive.unlink(missing_ok=True)
+        raise
 
 def github_latest_asset(repo: str, predicate) -> tuple[str, str]:
     release = request_json(f"https://api.github.com/repos/{repo}/releases/latest")
