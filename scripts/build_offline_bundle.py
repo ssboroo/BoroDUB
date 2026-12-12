@@ -97,8 +97,12 @@ def main():
   for e in errors: print(" -",e)
   return 1
  if a.validate_only: print("Offline payload validation passed."); return 0
- if a.dest.exists(): shutil.rmtree(a.dest)
- a.dest.parent.mkdir(parents=True,exist_ok=True); shutil.copytree(src,a.dest)
- (a.dest/"SHA256SUMS.json").write_text(json.dumps(integrity,indent=2)+"\n",encoding="utf-8")
+ if src == a.dest.resolve():
+  a.dest.mkdir(parents=True,exist_ok=True)
+  (a.dest/"SHA256SUMS.json").write_text(json.dumps(integrity,indent=2)+"\n",encoding="utf-8")
+ else:
+  if a.dest.exists(): shutil.rmtree(a.dest)
+  a.dest.parent.mkdir(parents=True,exist_ok=True); shutil.copytree(src,a.dest)
+  (a.dest/"SHA256SUMS.json").write_text(json.dumps(integrity,indent=2)+"\n",encoding="utf-8")
  print("Staged verified offline payload:",a.dest); return 0
 if __name__=="__main__": raise SystemExit(main())
