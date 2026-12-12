@@ -84,6 +84,78 @@ def process_media(media: str, output_dir: str, model_name: str = "small",
     return result
 
 
+def diarize_audio(audio: str, model_path: str) -> dict[str, Any]:
+    if not Path(model_path).exists():
+        raise RuntimeError("Diarization model pack local замд олдсонгүй.")
+    try:
+        from pyannote.audio import Pipeline
+        import torch
+    except ImportError as exc:
+        raise RuntimeError("Diarization pack missing. Install engine/requirements-diarization.txt") from exc
+    pipeline = Pipeline.from_pretrained(model_path)
+    if torch.cuda.is_available():
+        pipeline.to(torch.device("cuda"))
+    annotation = pipeline(audio)
+    turns = []
+    for segment, _, speaker in annotation.itertracks(yield_label=True):
+        turns.append({"start": float(segment.start), "end": float(segment.end), "speaker": str(speaker)})
+    return {"turns": turns, "speakers": sorted({x["speaker"] for x in turns})}
+
+
+def assign_speakers(segments: list[dict[str, Any]], turns: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    assigned = []
+    for seg in segments:
+        midpoint = (seg["start"] + seg["end"]) / 2
+        candidates = [turn for turn in turns if turn["start"] <= midpoint <= turn["end"]]
+        speaker = candidates[0]["speaker"] if candidates else None
+        assigned.append({**seg, "speaker": speaker})
+    return assigned
+
+
+def mix_audio(dialogue: str, output: str, music: str | None = None, effects: str | None = None,
+              target_lufs: float = -16.0) -> dict[str, Any]:
+    ffmpeg = executable("ffmpeg")
+    inputs = ["-i", dialogue]
+    labels = ["[0:a]aresample=48000,aformat=channel_layouts=stereo[dialogue]"]
+    idx = 1
+    bg = []
+    if music:
+        inputs += ["-i", music]
+        labels.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo,volume=0.22[music]")
+        bg.append("[music]")
+        idx += 1
+    if effects:
+        inputs += ["-i", effects]
+        labels.append(f"[{idx}:a]aresample=48000,aformat=channel_layouts=stereo[effects]")
+        bg.append("[effects]")
+        idx += 1
+    if bg:
+        labels.append("".join(bg) + f"amix=inputs={len(bg)}:duration=longest:dropout_transition=2[bed]")
+        labels.append("[bed][dialogue]sidechaincompress=threshold=0.025:ratio=6:attack=25:release=450[ducked]")
+        labels.append("[ducked][dialogue]amix=inputs=2:duration=longest:normalize=0,loudnorm=I=" + str(target_lufs) + ":TP=-1.5:LRA=11[master]")
+    else:
+        labels.append("[dialogue]loudnorm=I=" + str(target_lufs) + ":TP=-1.5:LRA=11[master]")
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    run([ffmpeg, "-y", *inputs, "-filter_complex", ";".join(labels), "-map", "[master]",
+         "-ar", "48000", "-c:a", "pcm_s24le", output])
+    return {"path": str(Path(output).resolve()), "sample_rate": 48000, "bit_depth": 24, "target_lufs": target_lufs}
+
+
+def export_video(source: str, master_audio: str, output: str, subtitles: str | None = None,
+                 video_codec: str = "libx264") -> dict[str, Any]:
+    ffmpeg = executable("ffmpeg")
+    cmd = [ffmpeg, "-y", "-i", source, "-i", master_audio, "-map", "0:v:0", "-map", "1:a:0",
+           "-c:v", video_codec, "-preset", "medium", "-crf", "18", "-c:a", "aac", "-b:a", "320k",
+           "-ar", "48000", "-shortest"]
+    if subtitles:
+        cmd += ["-i", subtitles, "-map", "2:s:0", "-c:s", "mov_text"]
+    else:
+        cmd += ["-sn"]
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    run([*cmd, "-movflags", "+faststart", output])
+    return {"path": str(Path(output).resolve()), "container": "mp4", "video_codec": video_codec, "audio_codec": "aac"}
+
+
 def translate_ollama(segments: list[dict[str, Any]], model: str = "qwen2.5:7b",
                      endpoint: str = "http://127.0.0.1:11434") -> list[dict[str, Any]]:
     import urllib.request
@@ -112,6 +184,9 @@ def main() -> int:
     p.add_argument("--device", default="auto"); p.add_argument("--compute-type", default="int8")
     p = sub.add_parser("process"); p.add_argument("media"); p.add_argument("output_dir"); p.add_argument("--model", default="small")
     p.add_argument("--device", default="auto"); p.add_argument("--compute-type", default="int8")
+    p = sub.add_parser("diarize"); p.add_argument("audio"); p.add_argument("model_path")
+    p = sub.add_parser("mix"); p.add_argument("dialogue"); p.add_argument("output"); p.add_argument("--music"); p.add_argument("--effects"); p.add_argument("--target-lufs", type=float, default=-16.0)
+    p = sub.add_parser("export"); p.add_argument("source"); p.add_argument("master_audio"); p.add_argument("output"); p.add_argument("--subtitles"); p.add_argument("--video-codec", default="libx264")
     p = sub.add_parser("translate"); p.add_argument("transcript_json"); p.add_argument("--model", default="qwen2.5:7b")
     p.add_argument("--endpoint", default="http://127.0.0.1:11434")
     args = parser.parse_args()
