@@ -4,9 +4,33 @@
   "target": "windows-x64",
   "required": [
     {
-      "id": "python",
+      "id": "python-core",
       "path": "python/python.exe",
-      "kind": "file"
+      "kind": "file",
+      "python": "3.12",
+      "packages": [
+        "faster_whisper"
+      ]
+    },
+    {
+      "id": "python-vits",
+      "path": "python-vits/python.exe",
+      "kind": "file",
+      "python": "3.11",
+      "packages": [
+        "TTS",
+        "torch"
+      ]
+    },
+    {
+      "id": "python-oron",
+      "path": "python-oron/python.exe",
+      "kind": "file",
+      "python": "3.12",
+      "packages": [
+        "f5_tts",
+        "soundfile"
+      ]
     },
     {
       "id": "ffmpeg",
@@ -62,6 +86,16 @@
       "id": "oron-female-reference",
       "path": "models/oron/voices/female.wav",
       "kind": "file"
+    },
+    {
+      "id": "ollama-runtime",
+      "path": "ollama/ollama.exe",
+      "kind": "file"
+    },
+    {
+      "id": "translation-model-manifest",
+      "path": "models/translation/manifest.json",
+      "kind": "file"
     }
   ],
   "optional": [
@@ -70,19 +104,14 @@
       "path": "models/diarization",
       "kind": "directory",
       "importable": true
-    },
-    {
-      "id": "translation",
-      "path": "models/translation",
-      "kind": "directory",
-      "license_required": true
     }
   ],
   "license_notices": [
     "models/asr/LICENSE.txt",
     "models/vits/LICENSE.txt",
-    "models/oron/LICENSE.txt"
+    "models/oron/LICENSE.txt",
+    "models/translation/LICENSE.txt"
   ],
   "integrity": "SHA256SUMS.json",
-  "note": "Template only. Do not ship until all assets, package imports, licenses and hashes are verified."
+  "note": "Template. Each Python runtime has an isolated dependency set. Translation manifest must identify exact Ollama model tag, upstream revision, digest and license."
 }
