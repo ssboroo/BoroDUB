@@ -78,6 +78,19 @@ fn import_diarization_model(app: tauri::AppHandle, source: String) -> Result<ser
 }
 
 #[tauri::command]
+async fn get_vits_voices(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
+    let model_dir = std::env::var("BORODUB_VITS_MODEL_DIR").map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| app_data.join("models").join("vits"));
+    if !model_dir.is_dir() { return Err(format!("Монгол VITS model pack олдсонгүй: {}", model_dir.display())); }
+    tauri::async_runtime::spawn_blocking(move || {
+        let model = model_dir.to_string_lossy().to_string();
+        let python = std::env::var("BORODUB_PYTHON_VITS").ok();
+        call_worker_with_runtime(&["list-voices", &model], python, &[])
+    }).await.map_err(|e| format!("Voice жагсаалт авах task алдаа: {e}"))?
+}
+
+#[tauri::command]
 fn app_health() -> serde_json::Value {
     serde_json::json!({"application":"BoroDUB","version":env!("CARGO_PKG_VERSION"),
         "status":"desktop-shell-ready","ai_runtime":"modular-local-worker"})
@@ -268,6 +281,6 @@ fn main() {
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![app_health, import_diarization_model, probe_media, process_media, translate_transcript, synthesize_segment, synthesize_batch, render_dialogue, make_subtitles, mix_master, export_project])
+        .invoke_handler(tauri::generate_handler![app_health, get_vits_voices, import_diarization_model, probe_media, process_media, translate_transcript, synthesize_segment, synthesize_batch, render_dialogue, make_subtitles, mix_master, export_project])
         .run(tauri::generate_context!()).expect("error while running BoroDUB desktop application");
 }
