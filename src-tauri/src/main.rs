@@ -61,8 +61,27 @@ async fn translate_transcript(transcript_json: String, model: Option<String>) ->
     }).await.map_err(|e| format!("Translation worker task алдаа: {e}"))?
 }
 
+
+#[tauri::command]
+async fn synthesize_segment(app: tauri::AppHandle, engine: String, text: String, voice: String) -> Result<serde_json::Value, String> {
+    let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
+    let model_dir = std::env::var(if engine == "oron" { "BORODUB_ORON_MODEL_DIR" } else { "BORODUB_VITS_MODEL_DIR" })
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|_| app_data.join("models").join(if engine == "oron" { "oron" } else { "vits" }));
+    if !model_dir.is_dir() { return Err(format!("{} model pack олдсонгүй: {}", engine, model_dir.display())); }
+    let output_dir = app_data.join("projects").join("current").join("audio").join("dialogue");
+    let output_name = format!("line_{}.wav", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_nanos());
+    let output = output_dir.join(output_name);
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&output_dir).map_err(|e| format!("Audio хавтас үүсгэхэд алдаа: {e}"))?;
+        let model = model_dir.to_string_lossy().to_string();
+        let out = output.to_string_lossy().to_string();
+        call_worker(&["synthesize", &engine, &text, &out, &model, "--speaker", &voice])
+    }).await.map_err(|e| format!("TTS worker task алдаа: {e}"))?
+}
+
 fn main() {
     tauri::Builder::default().plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![app_health, probe_media, process_media, translate_transcript])
+        .invoke_handler(tauri::generate_handler![app_health, probe_media, process_media, translate_transcript, synthesize_segment])
         .run(tauri::generate_context!()).expect("error while running BoroDUB desktop application");
 }
