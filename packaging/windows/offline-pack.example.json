@@ -31,7 +31,11 @@
       "python": "3.12",
       "packages": [
         "f5_tts",
-        "soundfile"
+        "oron_tts",
+        "soundfile",
+        "torch",
+        "torchaudio",
+        "vocos"
       ]
     },
     {
@@ -122,6 +126,21 @@
     {
       "id": "oron-female-reference-text",
       "path": "models/oron/voices/female.txt",
+      "kind": "file"
+    },
+    {
+      "id": "python-core-lock",
+      "path": "python/requirements.lock.txt",
+      "kind": "file"
+    },
+    {
+      "id": "python-vits-lock",
+      "path": "python-vits/requirements.lock.txt",
+      "kind": "file"
+    },
+    {
+      "id": "python-oron-lock",
+      "path": "python-oron/requirements.lock.txt",
       "kind": "file"
     }
   ],
