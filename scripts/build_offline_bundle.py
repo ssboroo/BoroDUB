@@ -37,6 +37,15 @@ def validate(source):
    meta=json.loads(translation.read_text(encoding="utf-8"))
    for key in ("model","tag","digest","license","source"):
     if not meta.get(key): errors.append("Translation manifest missing field: "+key)
+   if meta.get("model") != "qwen2.5" or meta.get("tag") != "7b":
+    errors.append("Bundled translation model must match worker default qwen2.5:7b")
+   ollama_manifest=source/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b"
+   if ollama_manifest.is_file():
+    om=json.loads(ollama_manifest.read_text(encoding="utf-8"))
+    for layer in [om.get("config",{})]+om.get("layers",[]):
+     dg=layer.get("digest","")
+     if dg.startswith("sha256:") and not (source/"ollama/models/blobs"/("sha256-"+dg.split(":",1)[1])).is_file():
+      errors.append("Ollama model blob missing: "+dg)
   except Exception as e: errors.append("Invalid translation model manifest: "+str(e))
  diar=source/"models/diarization"
  if diar.exists() and not (diar/"LICENSE.txt").is_file():
