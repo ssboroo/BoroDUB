@@ -1,2 +1,5 @@
-# Optional local ASR pack. Install into a dedicated BoroDUB worker environment.
-faster-whisper>=1.1.0
+# Windows x64 CPU baseline. Keep diarization runtime available; model weights are imported separately.
+faster-whisper==1.1.1
+pyannote.audio==3.3.2
+torch==2.6.0+cpu
+torchaudio==2.6.0+cpu
