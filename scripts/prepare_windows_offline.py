@@ -131,12 +131,26 @@ def install_embedded_python(name: str, version: str, stem: str, requirements: Pa
            "--extra-index-url", "https://download.pytorch.org/whl/cpu", "-r", str(requirements)]
     say(f"Installing locked packages into {name}; this can take a while.")
     subprocess.run(cmd, check=True, env=env)
+    if name == "python-oron":
+        # Install inference packages only; avoid optional training/UI and bitsandbytes extras.
+        source_packages = [
+            "https://github.com/SWivid/F5-TTS/archive/aed054c8d7f5f2ad1d9e87901b45bb8b1edbe3ba.zip",
+            "https://github.com/btsee/oron-tts/archive/494c3940518cf2246fec5833b45da1a78acd7f03.zip",
+        ]
+        subprocess.run([str(exe), "-m", "pip", "install", "--no-deps", "--no-cache-dir", *source_packages],
+                       check=True, env=env)
     frozen = subprocess.run([str(exe), "-m", "pip", "freeze"], check=True, capture_output=True,
                             text=True, encoding="utf-8", errors="replace", env=env).stdout
     (runtime / "requirements.lock.txt").write_text(frozen, encoding="utf-8")
     stamp.write_text(req_hash + "\n", encoding="utf-8")
     probe = subprocess.run([str(exe), "-I", "-c", "import sys; print(sys.version); import site; print(site.getsitepackages())"],
                            check=True, capture_output=True, text=True, encoding="utf-8", env=env)
+    import_check = {
+        "python": "import faster_whisper, pyannote.audio, torch",
+        "python-vits": "import TTS, torch",
+        "python-oron": "import f5_tts, oron_tts, soundfile, torch, torchaudio, vocos",
+    }[name]
+    subprocess.run([str(exe), "-I", "-c", import_check], check=True, env=env)
     say(f"{name} ready: {probe.stdout.strip().replace(os.linesep, ' | ')}")
 
 def download_hf_snapshot(repo_id: str, allow: list[str], target: Path) -> dict:
