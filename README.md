@@ -1,63 +1,79 @@
-# BoroDUB
+# BoroDUB Lite
 
-**Professional Local AI Dubbing Studio** — offline-first Windows desktop software for multilingual video dubbing with Mongolian voice output.
+**Offline Windows x64 movie dubbing into Mongolian.** The Lite edition is intentionally focused: multilingual speech recognition, context-aware Khalkha Mongolian translation, Mongolian voice synthesis, timeline audio rendering and MP4 export.
 
-## Current implementation
-- Tauri 2 + Rust + React + TypeScript desktop shell.
-- Real FFprobe video metadata import and FFmpeg audio extraction.
-- Optional local faster-whisper ASR with segment and word timestamps.
-- Editable transcript rows with start/end timestamp controls and speaker labels.
-- Local Ollama translation adapter (loopback only).
-- Optional pyannote diarization adapter using a local model pack.
-- Mongolian VITS (78 speaker IDs) and OronTTS (two fixed voices) local synthesis adapters.
-- Batch TTS loads the selected model once and writes per-line WAV stems.
-- Timeline-based dialogue stem rendering with pitch-preserving atempo adjustment.
-- Dialogue/music/effects mixing, side-chain ducking and 48 kHz / 24-bit WAV mastering.
-- SRT generation and H.264 MP4 export.
+## Lite pipeline
 
-## Offline and commercial-use policy
-- Models are never downloaded implicitly by the worker. Place model packs in the documented local folders.
-- OronTTS requires attribution (CC-BY-4.0) and has two fixed voices; its model card says Common Voice contributors did not consent to cloning their individual voices. Do not advertise arbitrary voice cloning.
-- Mongolian VITS model card declares Apache-2.0 and lists 78 speaker IDs; clear speaker-data rights before commercial redistribution.
-- Model weights are optional and are not part of the small core installer.
-- VITS and OronTTS use separate Python environments because their upstream requirements differ.
-- The current Windows installer is not yet self-contained: Python, FFmpeg, model packs and optional AI dependencies still need to be installed separately.
+1. Import MP4/MKV/MOV/AVI/WEBM.
+2. Extract mono 16 kHz dialogue audio with bundled FFmpeg.
+3. Recognize multilingual speech with faster-whisper Base (local model).
+4. Translate dialogue into natural spoken Mongolian using local Ollama + Qwen2.5 1.5B. Translation is processed in six-line context windows and returns emotion/delivery hints.
+5. Edit source text, Mongolian translation, timing and speaker voice IDs.
+6. Synthesize dialogue with the Mongolian VITS model.
+7. Fit generated lines to the source timeline, mix/master WAV, generate SRT and export MP4.
 
-## Pipeline
-Import → probe → extract → multilingual ASR → speaker diarization → editable transcript/timestamps → Mongolian translation → per-line character voice assignment → batch TTS → dialogue stem fit → music/SFX ducking and mastering → SRT + MP4 export.
+## Lite runtime contents
 
-## Windows fully offline packaging
-See [Windows offline bundle guide](docs/WINDOWS_OFFLINE_BUNDLE.md). The repository now includes a fail-closed payload validator and a post-install offline smoke test. A complete installer requires the full Windows runtime/model payload to be assembled and license-cleared before staging; the current CI installer is not yet fully offline.
+- Python 3.12 embedded runtime: faster-whisper 1.1.1 (CPU int8).
+- Python 3.11 embedded runtime: Coqui TTS 0.22 + CPU PyTorch for Mongolian VITS.
+- Whisper Base multilingual model.
+- Mongolian VITS model (78 speaker IDs declared by the model card).
+- Ollama Windows runtime + Qwen2.5 1.5B local model.
+- FFmpeg/FFprobe LGPL build and notices.
+- No mandatory pyannote diarization, OronTTS, F5-TTS or Vocos runtime in Lite.
 
-## Development
-Requirements: Node.js LTS, Rust stable, Python, FFmpeg/FFprobe. See [engine README](engine/README.md) for runtime/model-pack setup.
+The app can use CUDA where the installed inference stack supports it, otherwise CPU fallback is used. The Lite builder currently installs CPU PyTorch as the reproducible baseline.
 
-```bash
-npm install
-npm run dev
-npm run tauri:dev
-python engine/borodub_worker.py probe ./sample.mp4
-python scripts/acceptance_media.py --out .borodub-test
-```
+## Translation and dubbing quality
 
-See `docs/ARCHITECTURE.md`, `docs/PIPELINE_CONTRACT.md`, `docs/OPEN_SOURCE_INTEGRATIONS.md`, `docs/VOICE_ENGINE_EVALUATION.md` and `docs/ACCEPTANCE_TESTS.md`.
+The translator uses neighboring lines as context and asks for Khalkha Cyrillic dialogue, preserved subtext, character consistency, concise timing-aware phrasing, and per-line emotion/delivery metadata. Qwen2.5 1.5B is a compact candidate, not a proven professional-grade Mongolian film translator: benchmark and human-review real film samples before commercial claims.
 
-## Status
-The worker stages and UI controls are integrated, but the entire product is not yet release-ready. Speaker-to-character mapping remains manual, forced alignment and project resume are not complete, TTS quality has not yet been benchmarked with matched real samples, and a real Mongolian dialogue clip has not passed end-to-end acceptance.
+Mongolian VITS provides local speech and multiple speaker IDs. The current VITS adapter does **not** guarantee controllable acting such as crying, whispering, shouting or cinematic emotional prosody. Emotion hints are translation/editor metadata, not a claim that VITS performs those emotions. A separate expressive voice pack can be evaluated later.
 
-## Automated Windows x64 offline payload builder
+## Build the Windows Lite payload
 
-On Windows x64 with host Python 3.12 and at least 24 GiB free disk space:
+Run on Windows x64 with Python 3.12, internet access for initial downloads, and at least 24 GiB free disk space:
 
 ```powershell
 py -3.12 scripts/prepare_windows_offline.py
 ```
 
-The builder prepares isolated Python runtimes, installs pinned inference dependencies,
-downloads and revision-locks Mongolian ASR/VITS/OronTTS/Vocos models, obtains FFmpeg
-and portable Ollama, pulls Qwen2.5 7B, records SHA-256 checksums, validates the full
-payload and stages it for NSIS. The multi-GB payload is generated at build time and is
-not committed to Git. GitHub Actions also has a manual `build_offline=true` workflow
-input to run the packager and publish a separate offline installer artifact.
+This downloads and locks the two Python runtimes, Whisper Base, Mongolian VITS, Qwen2.5 1.5B, Ollama and FFmpeg, then validates and stages `src-tauri/offline-runtime`. The staged payload is not committed to Git.
 
-See [Windows offline bundle instructions](docs/WINDOWS_OFFLINE_BUNDLE.md).
+Then build the NSIS installer:
+
+```powershell
+npm ci
+npm run tauri:build
+```
+
+Install on a clean Windows x64 machine, disconnect networking, and run the offline smoke test with a real speech-containing MP4. The installer must not be described as fully offline until that clean-machine test passes.
+
+## Development
+
+```powershell
+npm ci
+npm run dev
+npm run tauri:dev
+```
+
+The desktop shell and worker can also be tested separately:
+
+```powershell
+python engine/borodub_worker.py probe .\sample.mp4
+python scripts/acceptance_media.py --out .borodub-test
+```
+
+## Model and redistribution notices
+
+- faster-whisper model card declares MIT.
+- Mongolian VITS model card declares Apache-2.0; voice/dataset rights still require separate review before commercial redistribution.
+- Qwen2.5 1.5B is distributed under Apache-2.0 according to its model card.
+- FFmpeg build carries its own LGPL notices.
+- Ollama and bundled Python packages carry their upstream notices.
+
+Do not advertise arbitrary voice cloning. Do not redistribute a model until its exact revision, license and underlying voice-data permissions have been reviewed.
+
+## Current release status
+
+The source changes define the Lite profile and packager. A complete installer is **not yet built or verified** in this repository state: the Windows payload must still be assembled on a Windows x64 machine, NSIS must complete, and a clean offline install must pass end-to-end tests with real speech.
