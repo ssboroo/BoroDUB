@@ -108,6 +108,7 @@ def install_embedded_python(name: str, version: str, stem: str, requirements: Pa
     req_hash = hashlib.sha256((sha256(requirements) + "|" + version).encode("utf-8")).hexdigest()
     stamp = runtime / ".borodub-requirements.sha256"
     if exe.is_file() and (runtime / "requirements.lock.txt").is_file() and stamp.is_file() and stamp.read_text(encoding="utf-8").strip() == req_hash:
+        collect_python_licenses(runtime)
         say(f"Runtime already prepared with matching requirements: {name}")
         return
     archive = destination / "_downloads" / f"python-{version}-embed-amd64.zip"
