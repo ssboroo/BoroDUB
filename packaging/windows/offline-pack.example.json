@@ -150,17 +150,12 @@
     },
     {
       "id": "vocos-config",
-      "path": "models/oron/vocos-mel-24khz/config.json",
+      "path": "models/oron/vocos-mel-24khz/config.yaml",
       "kind": "file"
     },
     {
       "id": "vocos-checkpoint",
-      "path": "models/oron/vocos-mel-24khz/model.safetensors",
-      "kind": "file"
-    },
-    {
-      "id": "vocos-preprocessor",
-      "path": "models/oron/vocos-mel-24khz/preprocessor_config.json",
+      "path": "models/oron/vocos-mel-24khz/pytorch_model.bin",
       "kind": "file"
     },
     {
