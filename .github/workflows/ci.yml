@@ -70,6 +70,10 @@ jobs:
         if: steps.payload.outputs.present == 'true'
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        if: steps.payload.outputs.present == 'true'
+        with:
+          python-version: '3.12'
       - name: Validate complete offline model payload
         if: steps.payload.outputs.present == 'true'
         run: python scripts/build_offline_bundle.py --validate-only
