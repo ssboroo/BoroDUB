@@ -31,13 +31,13 @@ PYTHON_BUILDS = {
     "python-vits": ("3.11.9", "python311"),
 }
 HF_MODELS = {
-    "asr": ("Systran/faster-whisper-base", ["model.bin", "config.json", "tokenizer.json", "vocabulary.txt", "README.md"]),
+    "asr": ("Systran/faster-whisper-tiny", ["model.bin", "config.json", "tokenizer.json", "vocabulary.txt", "README.md"]),
     "vits": ("Bokhbat/mongolian-vits-tts", ["best_model.pth", "config.json", "speakers.pth", "README.md"]),
 }
 LICENSES = {
-    "asr": ("MIT", "https://huggingface.co/Systran/faster-whisper-base"),
+    "asr": ("MIT", "https://huggingface.co/Systran/faster-whisper-tiny"),
     "vits": ("Apache-2.0", "https://huggingface.co/Bokhbat/mongolian-vits-tts"),
-    "translation": ("Apache-2.0", "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct"),
+    "translation": ("Apache-2.0", "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct"),
 }
 
 def say(message: str) -> None:
@@ -208,7 +208,7 @@ def prepare_models(root: Path) -> None:
     models = root / "models"
     locks = {}
     for key, (repo_id, files) in HF_MODELS.items():
-        folder = {"asr": models/"asr"/"faster-whisper-base", "vits": models/"vits"}[key]
+        folder = {"asr": models/"asr"/"faster-whisper-tiny", "vits": models/"vits"}[key]
         lock = download_hf_snapshot(repo_id, files, folder)
         locks[key] = lock
         if key in LICENSES:
@@ -284,24 +284,24 @@ def prepare_ollama(root: Path) -> None:
             except Exception: time.sleep(1)
         if not ready:
             raise RuntimeError("Bundled Ollama service did not start")
-        say("Pulling compact Qwen2.5 1.5B into the offline model store.")
-        subprocess.run([str(exe), "pull", "qwen2.5:1.5b"], check=True, env=env, timeout=14400)
+        say("Pulling compact Qwen2.5 0.5B into the offline model store.")
+        subprocess.run([str(exe), "pull", "qwen2.5:0.5b"], check=True, env=env, timeout=14400)
     finally:
         proc.terminate()
         try: proc.wait(timeout=20)
         except subprocess.TimeoutExpired: proc.kill()
     manifest = model_root / "manifests" / "registry.ollama.ai" / "library" / "qwen2.5" / "1.5b"
     if not manifest.is_file():
-        raise RuntimeError("Ollama pull completed without the qwen2.5:1.5b manifest")
+        raise RuntimeError("Ollama pull completed without the qwen2.5:0.5b manifest")
     (root / "models" / "translation").mkdir(parents=True, exist_ok=True)
     (root / "models" / "translation" / "manifest.json").write_text(json.dumps({
-        "model": "qwen2.5", "tag": "1.5b", "digest": sha256(manifest),
+        "model": "qwen2.5", "tag": "0.5b", "digest": sha256(manifest),
         "license": "Apache-2.0", "source": "https://ollama.com/library/qwen2.5",
-        "ollama_manifest": "ollama/models/manifests/registry.ollama.ai/library/qwen2.5/1.5b"
+        "ollama_manifest": "ollama/models/manifests/registry.ollama.ai/library/qwen2.5/0.5b"
     }, indent=2) + "\n", encoding="utf-8")
     write_license(root / "models" / "translation" / "LICENSE.txt",
-                  "Qwen2.5 1.5B translation model", "Apache-2.0",
-                  "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct")
+                  "Qwen2.5 0.5B translation model", "Apache-2.0",
+                  "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct")
 
 def verify_licenses(root: Path) -> None:
     # Keep all upstream provenance in the bundle, not just in the source repository.
@@ -329,8 +329,8 @@ def main() -> int:
     root.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(root).free
     say(f"Free disk space: {free/1024**3:.1f} GiB. Payload + staging + NSIS build need substantial space.")
-    if free < 24 * 1024**3:
-        raise SystemExit("At least 24 GiB free disk space is required for the model payload and NSIS installer; free space and retry.")
+    if free < 8 * 1024**3:
+        raise SystemExit("At least 8 GiB free disk space is recommended for downloads, extraction and NSIS staging; the final installer target is <= 3 GiB.")
     if not args.skip_python:
         install_embedded_python("python", args.python_core_version, "python312", ROOT/"engine"/"requirements-asr.txt", root)
         install_embedded_python("python-vits", args.python_vits_version, "python311", ROOT/"engine"/"requirements-vits.txt", root)
