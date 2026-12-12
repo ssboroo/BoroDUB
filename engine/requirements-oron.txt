@@ -1,4 +1,5 @@
 # Pinned source snapshots; ZIP URLs avoid requiring Git on the Windows build host.
+numpy==1.26.4
 f5-tts @ https://github.com/SWivid/F5-TTS/archive/aed054c8d7f5f2ad1d9e87901b45bb8b1edbe3ba.zip
 oron-tts @ https://github.com/btseee/oron-tts/archive/494c3940518cf2246fec5833b45da1a78acd7f03.zip
 soundfile==0.13.1
