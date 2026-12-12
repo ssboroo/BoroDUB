@@ -23,7 +23,7 @@ def validate(source):
   if not pths or not any("import site" in x.read_text(encoding="utf-8",errors="ignore") for x in pths):
    errors.append(runtime+": enable import site in python*._pth")
   site=home/"Lib/site-packages"
-  packages={"python":["faster_whisper","pyannote"],"python-vits":["TTS","torch"],"python-oron":["f5_tts","oron_tts","soundfile","torch","torchaudio","vocos"]}[runtime]
+  packages={"python":["faster_whisper","pyannote","torch"],"python-vits":["TTS","torch"],"python-oron":["f5_tts","oron_tts","soundfile","torch","torchaudio","vocos"]}[runtime]
   for module in packages:
    if not (site/module).exists() and not list(site.glob(module+"-*.dist-info")):
     errors.append(runtime+": missing package "+module)
@@ -35,11 +35,28 @@ def validate(source):
  for rel in ("model.safetensors","vocab.txt","voices/male.wav","voices/male.txt","voices/female.wav","voices/female.txt"):
   if not (oron/rel).is_file(): errors.append("OronTTS asset missing: "+str(oron/rel))
  vocoder=oron/"vocos-mel-24khz"
- if not vocoder.is_dir() or not any(p.is_file() for p in vocoder.rglob("*")):
-  errors.append("OronTTS Vocos vocoder is empty or missing")
+ for rel in ("config.json","model.safetensors","preprocessor_config.json"):
+  if not (vocoder/rel).is_file(): errors.append("Vocos model file missing: "+str(vocoder/rel))
+ model_lock=source/"models/model-lock.json"
+ if not model_lock.is_file():
+  errors.append("Missing models/model-lock.json with upstream revisions and file checksums")
+ else:
+  try:
+   lock=json.loads(model_lock.read_text(encoding="utf-8"))
+   for key in ("asr","vits","oron","vocos"):
+    if key not in lock or not lock[key].get("revision"): errors.append("Model lock missing revision: "+key)
+    else:
+     folder={"asr":source/"models/asr/faster-whisper-small","vits":source/"models/vits",
+             "oron":source/"models/oron","vocos":vocoder}[key]
+     for item in lock[key].get("files",[]):
+      f=folder/item["path"]
+      if not f.is_file(): errors.append("Locked model file missing: "+str(f))
+      elif f.stat().st_size != int(item.get("size",-1)) or digest(f) != item.get("sha256"):
+       errors.append("Locked model file integrity mismatch: "+str(f))
+  except Exception as e: errors.append("Invalid model-lock.json: "+str(e))
  for rel in spec["license_notices"]:
   if not (source/rel).is_file(): errors.append("Missing model license notice: "+rel)
- if not any((source/"ffmpeg"/n).exists() for n in ("LICENSE","LICENSES","COPYING")):
+ if not any((source/"ffmpeg"/n).exists() for n in ("LICENSE","LICENSES","LICENSES.txt","COPYING")):
   errors.append("FFmpeg redistribution notices missing")
  translation=source/"models/translation/manifest.json"
  if translation.is_file():
@@ -58,8 +75,9 @@ def validate(source):
      dg=layer.get("digest","")
      if dg.startswith("sha256:"):
       digests.append(dg)
-      if not (source/"ollama/models/blobs"/("sha256-"+dg.split(":",1)[1])).is_file():
-       errors.append("Ollama model blob missing: "+dg)
+      blob=source/"ollama/models/blobs"/("sha256-"+dg.split(":",1)[1])
+      if not blob.is_file(): errors.append("Ollama model blob missing: "+dg)
+      elif digest(blob) != dg.split(":",1)[1]: errors.append("Ollama model blob SHA-256 mismatch: "+dg)
     expected=str(meta.get("digest","")).strip()
     if expected and expected.removeprefix("sha256:") != digest(ollama_manifest):
      errors.append("Translation manifest digest does not match the bundled Ollama tag manifest SHA-256")
