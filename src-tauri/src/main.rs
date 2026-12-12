@@ -94,7 +94,7 @@ async fn process_media(app: tauri::AppHandle, path: String) -> Result<serde_json
     if !Path::new(&path).is_file() { return Err("Сонгосон медиа файл олдсонгүй.".into()); }
     let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
     let workspace = app_data.join("projects").join("current").join("artifacts");
-    let asr_model = app_data.join("models").join("asr").join("faster-whisper-small");
+    let asr_model = app_data.join("models").join("asr").join("faster-whisper-base");
     let diarization_model = app_data.join("models").join("pyannote").join("speaker-diarization-community-1");
     let media = path;
     tauri::async_runtime::spawn_blocking(move || {
@@ -110,7 +110,7 @@ async fn process_media(app: tauri::AppHandle, path: String) -> Result<serde_json
 #[tauri::command]
 async fn translate_transcript(transcript_json: String, model: Option<String>) -> Result<serde_json::Value, String> {
     if !Path::new(&transcript_json).is_file() { return Err("Transcript JSON олдсонгүй.".into()); }
-    let model_name = model.unwrap_or_else(|| "qwen2.5:7b".into());
+    let model_name = model.unwrap_or_else(|| "qwen2.5:1.5b".into());
     tauri::async_runtime::spawn_blocking(move || {
         call_worker(&["translate", &transcript_json, "--model", &model_name])
     }).await.map_err(|e| format!("Translation worker task алдаа: {e}"))?
@@ -232,12 +232,10 @@ fn main() {
                 let runtime = resource_dir.join("offline-runtime");
                 let core_python = runtime.join("python").join("python.exe");
                 let vits_python = runtime.join("python-vits").join("python.exe");
-                let oron_python = runtime.join("python-oron").join("python.exe");
-                let ffmpeg_dir = runtime.join("ffmpeg").join("bin");
+                                let ffmpeg_dir = runtime.join("ffmpeg").join("bin");
                 for (key, path) in [
                     ("BORODUB_PYTHON", core_python),
                     ("BORODUB_PYTHON_VITS", vits_python),
-                    ("BORODUB_PYTHON_ORON", oron_python),
                     ("BORODUB_FFMPEG", ffmpeg_dir.join("ffmpeg.exe")),
                     ("BORODUB_FFPROBE", ffmpeg_dir.join("ffprobe.exe")),
                     ("BORODUB_ASR_MODEL_PATH", runtime.join("models").join("asr").join("faster-whisper-small")),
@@ -250,7 +248,7 @@ fn main() {
                     }
                 }
                 let mut path_entries = vec![runtime.join("python"), runtime.join("python-vits"),
-                    runtime.join("python-oron"), ffmpeg_dir];
+                    ffmpeg_dir];
                 if let Some(existing) = std::env::var_os("PATH") {
                     path_entries.extend(std::env::split_paths(&existing));
                 }
