@@ -47,8 +47,7 @@ fn process_media(app: tauri::AppHandle, path: String) -> Result<serde_json::Valu
     std::fs::create_dir_all(&workspace).map_err(|e| format!("Ажлын хавтас үүсгэхэд алдаа: {e}"))?;
     let media = path;
     let output = workspace.to_string_lossy().to_string();
-    let model_name = model.unwrap_or_else(|| "small".into());
-    call_worker(&["process", &media, &output, "--model", &model_name, "--device", "auto", "--compute-type", "int8"])
+    call_worker(&["process", &media, &output, "--device", "auto", "--compute-type", "int8"])
 }
 
 #[tauri::command]
