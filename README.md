@@ -2,31 +2,42 @@
 
 **Professional Local AI Dubbing Studio** — offline-first Windows desktop software for multilingual video dubbing with Mongolian voice output.
 
-## Product principles
-- Small desktop shell; AI model packs are modular and installed separately.
-- Native Mongolian voice quality and speaker consistency are core differentiators.
-- CPU fallback with optional GPU acceleration.
-- Local-first projects; no cloud inference or mandatory account.
-- Each model's code, weights, dataset, commercial-use and redistribution licenses are audited independently.
-
 ## Current implementation
 - Tauri 2 + Rust + React + TypeScript desktop shell.
-- Real media probe through FFprobe invoked from the desktop UI.
-- Python worker: FFmpeg audio extraction, optional faster-whisper transcription with timestamps, local Ollama translation.
-- Worker dependencies are optional and not bundled in the core installer.
-- The full production chain (speaker diarization, Mongolian TTS, mastering, final MP4 export and resumable UI jobs) is still under implementation; do not treat it as finished.
+- Real FFprobe video metadata import and FFmpeg audio extraction.
+- Optional local faster-whisper ASR with segment and word timestamps.
+- Editable transcript rows with start/end timestamp controls and speaker labels.
+- Local Ollama translation adapter (loopback only).
+- Optional pyannote diarization adapter using a local model pack.
+- Mongolian VITS (78 speaker IDs) and OronTTS (two fixed voices) local synthesis adapters.
+- Batch TTS loads the selected model once and writes per-line WAV stems.
+- Timeline-based dialogue stem rendering with pitch-preserving atempo adjustment.
+- Dialogue/music/effects mixing, side-chain ducking and 48 kHz / 24-bit WAV mastering.
+- SRT generation and H.264 MP4 export.
 
-## Pipeline target
-Import → probe → audio extract → multilingual ASR → speaker diarization → alignment → context-aware Mongolian translation → human review → character voice assignment → Mongolian TTS → timing/prosody → dialogue/music/effects mix → mastering checks → WAV/MP4 export.
+## Offline and commercial-use policy
+- Models are never downloaded implicitly by the worker. Place model packs in the documented local folders.
+- OronTTS requires attribution (CC-BY-4.0) and has two fixed voices; its model card says Common Voice contributors did not consent to cloning their individual voices. Do not advertise arbitrary voice cloning.
+- Mongolian VITS model card declares Apache-2.0 and lists 78 speaker IDs; clear speaker-data rights before commercial redistribution.
+- Model weights are optional and are not part of the small core installer.
+- VITS and OronTTS use separate Python environments because their upstream requirements differ.
+- The current Windows installer is not yet self-contained: Python, FFmpeg, model packs and optional AI dependencies still need to be installed separately.
+
+## Pipeline
+Import → probe → extract → multilingual ASR → speaker diarization → editable transcript/timestamps → Mongolian translation → per-line character voice assignment → batch TTS → dialogue stem fit → music/SFX ducking and mastering → SRT + MP4 export.
 
 ## Development
-Requirements: Node.js LTS, Rust stable, Python 3.10–3.12, FFmpeg/FFprobe. See [engine README](engine/README.md).
+Requirements: Node.js LTS, Rust stable, Python, FFmpeg/FFprobe. See [engine README](engine/README.md) for runtime/model-pack setup.
 
 ```bash
 npm install
 npm run dev
 npm run tauri:dev
 python engine/borodub_worker.py probe ./sample.mp4
+python scripts/acceptance_media.py --out .borodub-test
 ```
 
-See `docs/ARCHITECTURE.md`, `docs/PIPELINE_CONTRACT.md`, `docs/OPEN_SOURCE_INTEGRATIONS.md` and `THIRD_PARTY_NOTICES.md`.
+See `docs/ARCHITECTURE.md`, `docs/PIPELINE_CONTRACT.md`, `docs/OPEN_SOURCE_INTEGRATIONS.md`, `docs/VOICE_ENGINE_EVALUATION.md` and `docs/ACCEPTANCE_TESTS.md`.
+
+## Status
+The worker stages and UI controls are integrated, but the entire product is not yet release-ready. Speaker-to-character mapping remains manual, forced alignment and project resume are not complete, TTS quality has not yet been benchmarked with matched real samples, and a real Mongolian dialogue clip has not passed end-to-end acceptance.
