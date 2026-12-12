@@ -11,9 +11,16 @@ fn worker_path() -> Result<std::path::PathBuf, String> {
 }
 
 fn call_worker(args: &[&str]) -> Result<serde_json::Value, String> {
+    call_worker_with_env(args, &[])
+}
+
+fn call_worker_with_env(args: &[&str], envs: &[(String, String)]) -> Result<serde_json::Value, String> {
     let worker = worker_path()?;
     let python = std::env::var("BORODUB_PYTHON").unwrap_or_else(|_| "python".into());
-    let output = Command::new(python).arg(worker).args(args).output()
+    let mut command = Command::new(python);
+    command.arg(worker).args(args);
+    for (key, value) in envs { command.env(key, value); }
+    let output = command.output()
         .map_err(|e| format!("Worker эхлүүлэх боломжгүй: {e}"))?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr).trim().to_string();
@@ -42,13 +49,18 @@ fn probe_media(path: String) -> Result<serde_json::Value, String> {
 #[tauri::command]
 async fn process_media(app: tauri::AppHandle, path: String) -> Result<serde_json::Value, String> {
     if !Path::new(&path).is_file() { return Err("Сонгосон медиа файл олдсонгүй.".into()); }
-    let workspace = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?
-        .join("projects").join("current").join("artifacts");
+    let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
+    let workspace = app_data.join("projects").join("current").join("artifacts");
+    let asr_model = app_data.join("models").join("asr").join("faster-whisper-small");
+    let diarization_model = app_data.join("models").join("pyannote").join("speaker-diarization-community-1");
     let media = path;
     tauri::async_runtime::spawn_blocking(move || {
         std::fs::create_dir_all(&workspace).map_err(|e| format!("Ажлын хавтас үүсгэхэд алдаа: {e}"))?;
         let output = workspace.to_string_lossy().to_string();
-        call_worker(&["process", &media, &output, "--device", "auto", "--compute-type", "int8"])
+        let mut envs = Vec::new();
+        if asr_model.is_dir() { envs.push(("BORODUB_ASR_MODEL_PATH".to_string(), asr_model.to_string_lossy().to_string())); }
+        if diarization_model.is_dir() { envs.push(("BORODUB_DIARIZATION_MODEL".to_string(), diarization_model.to_string_lossy().to_string())); }
+        call_worker_with_env(&["process", &media, &output, "--device", "auto", "--compute-type", "int8"], &envs)
     }).await.map_err(|e| format!("Media worker task алдаа: {e}"))?
 }
 
