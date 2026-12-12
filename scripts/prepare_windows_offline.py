@@ -24,7 +24,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "offline-runtime"
+SOURCE = ROOT / "src-tauri" / "offline-runtime"
 USER_AGENT = "BoroDUB-Offline-Packager/1.0"
 PYTHON_BUILDS = {
     "python": ("3.12.10", "python312"),
@@ -313,8 +313,8 @@ def main() -> int:
     root.mkdir(parents=True, exist_ok=True)
     free = shutil.disk_usage(root).free
     say(f"Free disk space: {free/1024**3:.1f} GiB. Payload + staging + NSIS build need substantial space.")
-    if free < 18 * 1024**3:
-        raise SystemExit("At least 18 GiB free disk space is required; free space and retry.")
+    if free < 24 * 1024**3:
+        raise SystemExit("At least 24 GiB free disk space is required for the model payload and NSIS installer; free space and retry.")
     if not args.skip_python:
         install_embedded_python("python", args.python_core_version, "python312", ROOT/"engine"/"requirements-asr.txt", root)
         install_embedded_python("python-vits", args.python_vits_version, "python311", ROOT/"engine"/"requirements-vits.txt", root)
