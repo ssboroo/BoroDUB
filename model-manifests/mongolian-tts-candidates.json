@@ -22,10 +22,10 @@
     },
     {
       "id": "oron-tts-mongolian",
-      "version": "4a1a5a94012f9349bea5ea1e708208a813d2b451",
+      "version": "86946b23a59753dc6a074f59a81dc717b4d18535",
       "task": "tts",
       "source": "https://huggingface.co/btsee/oron-tts",
-      "revision": "4a1a5a94012f9349bea5ea1e708208a813d2b451",
+      "revision": "86946b23a59753dc6a074f59a81dc717b4d18535",
       "sha256": "7c5c9f86c92ef22d62e9ca8e3d169e6f15c48d15f8fc7c517590091347d8997a",
       "size_bytes": null,
       "code_license": "MIT (GitHub repository pyproject declaration)",
