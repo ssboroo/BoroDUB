@@ -167,6 +167,11 @@
       "id": "model-revision-lock",
       "path": "models/model-lock.json",
       "kind": "file"
+    },
+    {
+      "id": "ollama-runtime-libraries",
+      "path": "ollama/lib/ollama",
+      "kind": "directory"
     }
   ],
   "optional": [
