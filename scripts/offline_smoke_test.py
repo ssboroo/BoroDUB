@@ -109,7 +109,7 @@ def main():
         ck("offline-male-female-tts",tts.returncode==0,(tts.stdout+tts.stderr)[-1400:])
         if tts.returncode: raise RuntimeError("OronTTS batch synthesis failed")
         tts_result=json.loads(tts.stdout).get("result",{})
-        stems=tts_result.get("segments",[])
+        stems=tts_result.get("items",[])
         if not stems: raise RuntimeError("TTS produced no audio stems")
         by_id={int(x["id"]):x["path"] for x in stems}
         render_rows=[]
