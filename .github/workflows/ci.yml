@@ -35,7 +35,7 @@ jobs:
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: BoroDUB-Windows-Installer
+          name: BoroDUB-Core-Installer
           path: src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 14
@@ -49,3 +49,41 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: python -m py_compile engine/borodub_worker.py scripts/benchmark_voice_samples.py scripts/acceptance_media.py
       - run: python scripts/acceptance_media.py --out .borodub-acceptance
+
+  windows-offline-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect complete offline payload
+        id: payload
+        shell: pwsh
+        run: |
+          if (Test-Path "offline-runtime/python/python.exe") {
+            "present=true" >> $env:GITHUB_OUTPUT
+          } else {
+            "present=false" >> $env:GITHUB_OUTPUT
+            Write-Host "Skipping full offline release: runtime/model payload is not staged."
+          }
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.payload.outputs.present == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.payload.outputs.present == 'true'
+        with:
+          node-version: 22
+      - name: Validate complete offline model payload
+        if: steps.payload.outputs.present == 'true'
+        run: python scripts/build_offline_bundle.py --validate-only
+      - name: Install frontend dependencies
+        if: steps.payload.outputs.present == 'true'
+        run: npm install
+      - name: Build self-contained offline installer
+        if: steps.payload.outputs.present == 'true'
+        run: npm run tauri:build
+      - name: Upload verified offline installer
+        if: steps.payload.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: BoroDUB-Fully-Offline-Installer
+          path: src-tauri/target/release/bundle/nsis/*.exe
+          if-no-files-found: error
+          retention-days: 14
