@@ -38,6 +38,40 @@ fn call_worker_with_runtime(args: &[&str], python_override: Option<String>, envs
     Ok(envelope["result"].clone())
 }
 
+fn copy_model_directory(source: &Path, destination: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(destination).map_err(|e| format!("Model хавтас үүсгэхэд алдаа: {e}"))?;
+    for entry in std::fs::read_dir(source).map_err(|e| format!("Model хавтас уншихад алдаа: {e}"))? {
+        let entry = entry.map_err(|e| format!("Model файл уншихад алдаа: {e}"))?;
+        let from = entry.path();
+        let to = destination.join(entry.file_name());
+        if from.is_dir() {
+            copy_model_directory(&from, &to)?;
+        } else if from.is_file() {
+            std::fs::copy(&from, &to).map_err(|e| format!("Model файл хуулахад алдаа: {e}"))?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn import_diarization_model(app: tauri::AppHandle, source: String) -> Result<serde_json::Value, String> {
+    let source = std::fs::canonicalize(&source).map_err(|e| format!("Сонгосон model хавтас олдсонгүй: {e}"))?;
+    if !source.is_dir() { return Err("Diarization model хавтас сонгоно уу.".into()); }
+    let has_config = source.join("config.yaml").is_file() || source.join("config.yml").is_file();
+    if !has_config { return Err("Pyannote model-д config.yaml файл шаардлагатай.".into()); }
+    if !source.join("LICENSE.txt").is_file() {
+        return Err("Model-ийн LICENSE.txt болон эх сурвалжийн мэдээллийг хавтсанд нэмнэ үү.".into());
+    }
+    let app_data = app.path().app_data_dir().map_err(|e| format!("App data зам олдсонгүй: {e}"))?;
+    let destination = app_data.join("models").join("pyannote").join("speaker-diarization-community-1");
+    if destination.exists() { return Err("Diarization model аль хэдийн импортлогдсон байна. Эхлээд хуучин model-ийг гараар нөөцөлж солино уу.".into()); }
+    if let Some(parent) = destination.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("Model хавтас үүсгэхэд алдаа: {e}"))?;
+    }
+    copy_model_directory(&source, &destination)?;
+    Ok(serde_json::json!({"imported":true,"path":destination,"model":"pyannote-local"}))
+}
+
 #[tauri::command]
 fn app_health() -> serde_json::Value {
     serde_json::json!({"application":"BoroDUB","version":env!("CARGO_PKG_VERSION"),
@@ -230,6 +264,6 @@ fn main() {
             Ok(())
         })
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![app_health, probe_media, process_media, translate_transcript, synthesize_segment, synthesize_batch, render_dialogue, make_subtitles, mix_master, export_project])
+        .invoke_handler(tauri::generate_handler![app_health, import_diarization_model, probe_media, process_media, translate_transcript, synthesize_segment, synthesize_batch, render_dialogue, make_subtitles, mix_master, export_project])
         .run(tauri::generate_context!()).expect("error while running BoroDUB desktop application");
 }
