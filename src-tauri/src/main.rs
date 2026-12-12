@@ -185,12 +185,46 @@ async fn export_project(app: tauri::AppHandle, source: String, master_audio: Str
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            if std::env::var_os("BORODUB_WORKER").is_none() {
-                if let Ok(resource_dir) = app.path().resource_dir() {
-                    let worker = resource_dir.join("engine").join("borodub_worker.py");
-                    if worker.is_file() {
-                        std::env::set_var("BORODUB_WORKER", worker);
+            if let Ok(resource_dir) = app.path().resource_dir() {
+                let worker = resource_dir.join("engine").join("borodub_worker.py");
+                if worker.is_file() && std::env::var_os("BORODUB_WORKER").is_none() {
+                    std::env::set_var("BORODUB_WORKER", worker);
+                }
+                let runtime = resource_dir.join("offline-runtime");
+                let core_python = runtime.join("python").join("python.exe");
+                let vits_python = runtime.join("python-vits").join("python.exe");
+                let oron_python = runtime.join("python-oron").join("python.exe");
+                let ffmpeg_dir = runtime.join("ffmpeg").join("bin");
+                for (key, path) in [
+                    ("BORODUB_PYTHON", core_python),
+                    ("BORODUB_PYTHON_VITS", vits_python),
+                    ("BORODUB_PYTHON_ORON", oron_python),
+                    ("BORODUB_FFMPEG", ffmpeg_dir.join("ffmpeg.exe")),
+                    ("BORODUB_FFPROBE", ffmpeg_dir.join("ffprobe.exe")),
+                    ("BORODUB_ASR_MODEL_PATH", runtime.join("models").join("asr").join("faster-whisper-small")),
+                    ("BORODUB_VITS_MODEL_DIR", runtime.join("models").join("vits")),
+                    ("BORODUB_ORON_MODEL_DIR", runtime.join("models").join("oron")),
+                    ("BORODUB_ORON_VOCODER_PATH", runtime.join("models").join("oron").join("vocos-mel-24khz")),
+                ] {
+                    if path.exists() && std::env::var_os(key).is_none() {
+                        std::env::set_var(key, path);
                     }
+                }
+                let mut path_entries = vec![runtime.join("python"), runtime.join("python-vits"),
+                    runtime.join("python-oron"), ffmpeg_dir];
+                if let Some(existing) = std::env::var_os("PATH") {
+                    path_entries.extend(std::env::split_paths(&existing));
+                }
+                if let Ok(path) = std::env::join_paths(path_entries) {
+                    std::env::set_var("PATH", path);
+                }
+                let ollama = runtime.join("ollama").join("ollama.exe");
+                let ollama_models = runtime.join("models").join("translation").join("ollama-models");
+                if ollama.is_file() {
+                    let _ = Command::new(ollama).arg("serve")
+                        .env("OLLAMA_HOST", "127.0.0.1:11434")
+                        .env("OLLAMA_MODELS", ollama_models)
+                        .spawn();
                 }
             }
             Ok(())
