@@ -9,7 +9,9 @@
       "kind": "file",
       "python": "3.12",
       "packages": [
-        "faster_whisper"
+        "faster_whisper",
+        "pyannote.audio",
+        "torch"
       ]
     },
     {
@@ -111,6 +113,16 @@
       "id": "translation-qwen25-blobs",
       "path": "ollama/models/blobs",
       "kind": "directory"
+    },
+    {
+      "id": "oron-male-reference-text",
+      "path": "models/oron/voices/male.txt",
+      "kind": "file"
+    },
+    {
+      "id": "oron-female-reference-text",
+      "path": "models/oron/voices/female.txt",
+      "kind": "file"
     }
   ],
   "optional": [
