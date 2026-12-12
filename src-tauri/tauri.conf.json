@@ -29,6 +29,9 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "resources": {
+      "../engine/borodub_worker.py": "engine/borodub_worker.py"
+    },
     "windows": {
       "nsis": {
         "displayLanguageSelector": false,
