@@ -58,7 +58,7 @@ def main():
         "BORODUB_FFMPEG":str(ff),"BORODUB_FFPROBE":str(fp),
         "BORODUB_ASR_MODEL_PATH":str(asr),"BORODUB_VITS_MODEL_DIR":str(vits),
         "BORODUB_ORON_MODEL_DIR":str(oron),"BORODUB_ORON_VOCODER_PATH":str(oron/"vocos-mel-24khz"),
-        "OLLAMA_HOST":"127.0.0.1:11434","OLLAMA_MODELS":str(ollama_models),
+        "OLLAMA_HOST":"127.0.0.1:11434","OLLAMA_MODELS":str(ollama_models),"OLLAMA_NO_CLOUD":"1",
         "HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1","HF_DATASETS_OFFLINE":"1",
         "HF_HUB_DISABLE_TELEMETRY":"1","DO_NOT_TRACK":"1","NO_PROXY":"*","no_proxy":"*",
     })
@@ -148,9 +148,11 @@ def main():
         ck("mp4-export",p.returncode==0,(p.stdout+p.stderr)[-1000:])
         if p.returncode: raise RuntimeError("MP4 export failed")
         probe=worker_call(core,"probe",final)
-        ck("final-mp4-probe",probe.returncode==0 and final.is_file() and final.stat().st_size>100000,
+        probe_data=json.loads(probe.stdout).get("result",{}) if probe.returncode==0 else {}
+        has_av=bool(probe_data.get("video")) and bool(probe_data.get("audio"))
+        ck("final-mp4-probe",probe.returncode==0 and final.is_file() and final.stat().st_size>100000 and has_av,
            (probe.stdout+probe.stderr)[-1000:])
-        if probe.returncode: raise RuntimeError("Final MP4 probe failed")
+        if probe.returncode or not has_av: raise RuntimeError("Final MP4 is missing a video or audio stream")
         (out/"acceptance-report.json").write_text(json.dumps({"release_ready":True,"checks":results,
             "input":str(media),"output":str(final),"output_bytes":final.stat().st_size},ensure_ascii=False,indent=2),encoding="utf-8")
         print(json.dumps({"release_ready":True,"checks":results,"output":str(final),
