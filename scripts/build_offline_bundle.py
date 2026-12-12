@@ -27,6 +27,16 @@ def validate(source):
   for module in packages:
    if not (site/module).exists() and not list(site.glob(module+"-*.dist-info")):
     errors.append(runtime+": missing package "+module)
+ # Model packs must contain their actual weight/tokenizer files, not just empty folders.
+ asr=source/"models/asr/faster-whisper-small"
+ for rel in ("model.bin","config.json","tokenizer.json","vocabulary.txt"):
+  if not (asr/rel).is_file(): errors.append("ASR model file missing: "+str(asr/rel))
+ oron=source/"models/oron"
+ for rel in ("model.safetensors","vocab.txt","voices/male.wav","voices/male.txt","voices/female.wav","voices/female.txt"):
+  if not (oron/rel).is_file(): errors.append("OronTTS asset missing: "+str(oron/rel))
+ vocoder=oron/"vocos-mel-24khz"
+ if not vocoder.is_dir() or not any(p.is_file() for p in vocoder.rglob("*")):
+  errors.append("OronTTS Vocos vocoder is empty or missing")
  for rel in spec["license_notices"]:
   if not (source/rel).is_file(): errors.append("Missing model license notice: "+rel)
  if not any((source/"ffmpeg"/n).exists() for n in ("LICENSE","LICENSES","COPYING")):
@@ -42,10 +52,17 @@ def validate(source):
    ollama_manifest=source/"ollama/models/manifests/registry.ollama.ai/library/qwen2.5/7b"
    if ollama_manifest.is_file():
     om=json.loads(ollama_manifest.read_text(encoding="utf-8"))
-    for layer in [om.get("config",{})]+om.get("layers",[]):
+    layers=[om.get("config",{})]+om.get("layers",[])
+    digests=[]
+    for layer in layers:
      dg=layer.get("digest","")
-     if dg.startswith("sha256:") and not (source/"ollama/models/blobs"/("sha256-"+dg.split(":",1)[1])).is_file():
-      errors.append("Ollama model blob missing: "+dg)
+     if dg.startswith("sha256:"):
+      digests.append(dg)
+      if not (source/"ollama/models/blobs"/("sha256-"+dg.split(":",1)[1])).is_file():
+       errors.append("Ollama model blob missing: "+dg)
+    expected=str(meta.get("digest","")).strip()
+    if expected and expected not in digests and expected.removeprefix("sha256:") not in [x.removeprefix("sha256:") for x in digests]:
+     errors.append("Translation manifest digest does not match the bundled Ollama manifest layers")
   except Exception as e: errors.append("Invalid translation model manifest: "+str(e))
  diar=source/"models/diarization"
  if diar.exists() and not (diar/"LICENSE.txt").is_file():
