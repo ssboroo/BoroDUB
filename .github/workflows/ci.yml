@@ -26,4 +26,5 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: npm run build
       - run: cargo check --manifest-path src-tauri/Cargo.toml
