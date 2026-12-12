@@ -27,7 +27,7 @@ Use packaging/windows/offline-pack.example.json as the required file checklist:
 - models/diarization/: optional user-imported model with license and source revision.
 
 ## Build procedure
-1. On Windows 10/11 x64, install host Python 3.12 and ensure at least 18 GiB free disk.
+1. On Windows 10/11 x64, install host Python 3.12 and ensure at least 24 GiB free disk.
 2. Run `py -3.12 scripts/prepare_windows_offline.py`. The packager creates isolated
    Python 3.12/3.11 embeddable runtimes, installs the pinned inference dependencies,
    downloads and revision-locks the ASR/VITS/OronTTS/Vocos Hugging Face snapshots,
@@ -37,7 +37,7 @@ Use packaging/windows/offline-pack.example.json as the required file checklist:
    `--skip-models`, `--skip-ffmpeg`, or `--skip-ollama` only when that component is already
    complete and verified. The package installer can be run from an elevated or normal
    PowerShell window; administrator rights are not required for the embedded runtimes.
-3. Review `offline-runtime/models/model-lock.json`, `offline-runtime/SHA256SUMS.json`,
+3. Review `src-tauri/offline-runtime/models/model-lock.json`, `src-tauri/offline-runtime/SHA256SUMS.json`,
    the package `requirements.lock.txt` files and all upstream model-card terms.
 4. Review redistribution terms. Do not include gated weights without approvals or
    non-commercial weights in commercial distribution. The downloader writes provenance
