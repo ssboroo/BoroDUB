@@ -1,2 +1,2 @@
 # Optional local Mongolian VITS runtime; use a Python version supported by Coqui TTS.
-TTS>=0.22.0
+TTS==0.22.0
