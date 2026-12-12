@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "product": "BoroDUB",
+  "target": "windows-x64",
+  "required": [
+    {
+      "id": "python",
+      "path": "python/python.exe",
+      "kind": "file"
+    },
+    {
+      "id": "ffmpeg",
+      "path": "ffmpeg/bin/ffmpeg.exe",
+      "kind": "file"
+    },
+    {
+      "id": "ffprobe",
+      "path": "ffmpeg/bin/ffprobe.exe",
+      "kind": "file"
+    },
+    {
+      "id": "asr",
+      "path": "models/asr/faster-whisper-small",
+      "kind": "directory"
+    },
+    {
+      "id": "vits-checkpoint",
+      "path": "models/vits/best_model.pth",
+      "kind": "file"
+    },
+    {
+      "id": "vits-config",
+      "path": "models/vits/config.json",
+      "kind": "file"
+    },
+    {
+      "id": "vits-speakers",
+      "path": "models/vits/speakers.pth",
+      "kind": "file"
+    },
+    {
+      "id": "oron-checkpoint",
+      "path": "models/oron/model.safetensors",
+      "kind": "file"
+    },
+    {
+      "id": "oron-vocab",
+      "path": "models/oron/vocab.txt",
+      "kind": "file"
+    },
+    {
+      "id": "oron-vocos",
+      "path": "models/oron/vocos-mel-24khz",
+      "kind": "directory"
+    },
+    {
+      "id": "oron-male-reference",
+      "path": "models/oron/voices/male.wav",
+      "kind": "file"
+    },
+    {
+      "id": "oron-female-reference",
+      "path": "models/oron/voices/female.wav",
+      "kind": "file"
+    }
+  ],
+  "optional": [
+    {
+      "id": "diarization",
+      "path": "models/diarization",
+      "kind": "directory",
+      "importable": true
+    },
+    {
+      "id": "translation",
+      "path": "models/translation",
+      "kind": "directory",
+      "license_required": true
+    }
+  ],
+  "license_notices": [
+    "models/asr/LICENSE.txt",
+    "models/vits/LICENSE.txt",
+    "models/oron/LICENSE.txt"
+  ],
+  "integrity": "SHA256SUMS.json",
+  "note": "Template only. Do not ship until all assets, package imports, licenses and hashes are verified."
+}
