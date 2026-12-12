@@ -1,0 +1,43 @@
+{
+  "catalog_version": 1,
+  "models": [
+    {
+      "id": "mongolian-vits-multispeaker-baseline",
+      "version": "hf-main-review-required",
+      "task": "tts",
+      "source": "https://huggingface.co/Bokhbat/mongolian-vits-tts",
+      "revision": "pin-immutable-commit-before-release",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size_bytes": 1116691496,
+      "code_license": "Apache-2.0 (model card declaration; verify upstream runtime separately)",
+      "weights_license": "Apache-2.0 (model card declaration; verify exact artifact)",
+      "dataset_terms": "Review dataset provenance and speaker permissions before production use",
+      "commercial_use": "conditional",
+      "redistribution": "conditional",
+      "attribution": "Bokhbat — Mongolian VITS TTS",
+      "languages": ["mn"],
+      "minimum_ram_gb": 8,
+      "minimum_vram_gb": 0,
+      "status": "manual-review"
+    },
+    {
+      "id": "oron-tts-mongolian",
+      "version": "hf-main-review-required",
+      "task": "tts",
+      "source": "https://huggingface.co/btsee/oron-tts",
+      "revision": "pin-immutable-commit-before-release",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size_bytes": 1,
+      "code_license": "MIT (GitHub repository declaration)",
+      "weights_license": "CC-BY-4.0 (model card declaration; verify exact artifact)",
+      "dataset_terms": "Review source corpora and consent limits; no cloning of identifiable contributors without explicit consent",
+      "commercial_use": "conditional",
+      "redistribution": "conditional",
+      "attribution": "OronTTS contributors; include required attribution",
+      "languages": ["mn"],
+      "minimum_ram_gb": 8,
+      "minimum_vram_gb": 0,
+      "status": "manual-review"
+    }
+  ]
+}
