@@ -80,6 +80,15 @@ jobs:
         run: npm install
       - name: Build self-contained Windows offline installer
         run: npm run tauri:build
+      - name: Enforce 3 GiB installer size limit
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem "src-tauri/target/release/bundle/nsis/*.exe"
+          if (-not $files) { throw "NSIS installer not found" }
+          foreach ($file in $files) {
+            Write-Host "$($file.Name): $([math]::Round($file.Length / 1GB, 2)) GiB"
+            if ($file.Length -gt 3GB) { throw "Installer exceeds the 3 GiB maximum: $($file.Name)" }
+          }
       - name: Upload fully offline installer and payload manifest
         uses: actions/upload-artifact@v4
         with:
