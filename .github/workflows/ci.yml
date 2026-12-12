@@ -57,7 +57,7 @@ jobs:
       - run: python scripts/acceptance_media.py --out .borodub-acceptance
 
   windows-offline-release:
-    if: github.event_name == 'workflow_dispatch' && inputs.build_offline == true
+    if: (github.event_name == 'workflow_dispatch' && inputs.build_offline == true) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[build-offline]'))
     runs-on: windows-latest
     timeout-minutes: 360
     steps:
