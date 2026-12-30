@@ -5,6 +5,12 @@ function Invoke-Checked {
     & $Tool @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Tool failed with $LASTEXITCODE" }
 }
+$testBin = Join-Path ([System.IO.Path]::GetTempPath()) ('rainydub-recovery-' + [Guid]::NewGuid().ToString() + '.exe')
+try {
+    Invoke-Checked rustc @('--edition=2021','--test','crates/dub-llm/src/recovery.rs','-o',$testBin)
+    & $testBin
+    if ($LASTEXITCODE -ne 0) { throw 'CUDA recovery tests failed' }
+} finally { if (Test-Path $testBin) { Remove-Item $testBin } }
 Push-Location frontend
 try {
     Invoke-Checked npm.cmd @('ci')

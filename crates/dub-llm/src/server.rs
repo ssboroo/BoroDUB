@@ -160,6 +160,9 @@ fn list_devices(bin: &Path) -> Result<(Vec<String>, String), LlmError> {
     Ok((devices, detail))
 }
 
+#[path = "recovery.rs"]
+mod recovery;
+
 impl LlamaServer {
     /// Поднять сервер и дождаться готовности (/health -> ok). Ошибка если бинарь/модель отсутствуют,
     /// процесс упал или не поднялся за ready_timeout_secs.
@@ -170,7 +173,24 @@ impl LlamaServer {
         if !opts.model.is_file() {
             return Err(LlmError::ModelMissing(opts.model.clone()));
         }
-        let ngl = std::env::var("DUB_STUDIO_LLAMA_NGL").ok().and_then(|s| s.trim().parse::<i32>().ok()).unwrap_or(opts.n_gpu_layers);
+        let mut ngl = std::env::var("DUB_STUDIO_LLAMA_NGL").ok().and_then(|s| s.trim().parse::<i32>().ok()).unwrap_or(opts.n_gpu_layers);
+        let mut retry = false;
+        loop {
+            match Self::start_once(opts, ngl, retry) {
+                Err(LlmError::ExitedEarly { status, stderr }) if opts.mmproj.is_none() => {
+                    let Some(next) = recovery::next_layers(ngl, &stderr) else {
+                        return Err(LlmError::ExitedEarly { status, stderr });
+                    };
+                    tracing::warn!("Gemma CUDA allocation failed; retrying translation with {next} GPU layers");
+                    ngl = next;
+                    retry = true;
+                }
+                result => return result,
+            }
+        }
+    }
+
+    fn start_once(opts: &ServerOpts, ngl: i32, retry: bool) -> Result<Self, LlmError> {
         if ngl != 0 {
             let (devices, detail) = list_devices(&opts.bin)?;
             if devices.is_empty() {
@@ -218,6 +238,12 @@ impl LlamaServer {
         // (opts.ubatch) -> env DUB_STUDIO_LLAMA_UBATCH -> дефолт llama (не передаём флаг).
         let ubatch = opts.ubatch.or_else(|| env_u32_pos("DUB_STUDIO_LLAMA_UBATCH"));
         let batch = env_u32_pos("DUB_STUDIO_LLAMA_BATCH");
+        let (ubatch, batch) = if retry {
+            (Some(ubatch.unwrap_or(128).min(128)), Some(batch.unwrap_or(256).min(256)))
+        } else { (ubatch, batch) };
+        if ngl == 0 && opts.mmproj.is_none() {
+            cmd.env("CUDA_VISIBLE_DEVICES", "-1");
+        }
         let vision = opts.mmproj.as_ref().is_some_and(|m| m.is_file());
         if vision {
             // Картинка кодируется некаузальным вниманием и обязана целиком влезать в один микробатч

@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Fixed
+
+- Retry local translation with fewer GPU layers and then on CPU when Gemma cannot allocate CUDA memory.
+
 ### Added
 
 - Windows setup and one-time device license import for offline use.
