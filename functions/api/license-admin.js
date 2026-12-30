@@ -20,10 +20,11 @@ const b64url = v => btoa(String.fromCharCode(...new Uint8Array(v))).replaceAll("
 const decode64url = v => bytes(v.replaceAll("-","+").replaceAll("_","/").padEnd(Math.ceil(v.length/4)*4,"="));
 const now = () => Math.floor(Date.now()/1000);
 function config(env) {
-  const c=JSON.parse(env.RAINYDUB_ADMIN_CONFIG || "{}");
-  if(c.publicKey!==PUBLIC || !/^[a-f0-9]{64}$/.test(c.authHash||"") ||
-     typeof c.salt!=="string" || typeof c.privateKey!=="string" || typeof c.sessionKey!=="string") throw new Error("not configured");
-  return c;
+  const issuer=JSON.parse(env.RAINYDUB_ADMIN_CONFIG || "{}");
+  const auth=JSON.parse(env.RAINYDUB_ADMIN_AUTH || "{}");
+  if(issuer.publicKey!==PUBLIC || !/^[a-f0-9]{64}$/.test(auth.authHash||"") ||
+     typeof auth.salt!=="string" || typeof issuer.privateKey!=="string" || typeof auth.sessionKey!=="string") throw new Error("not configured");
+  return {publicKey:issuer.publicKey,privateKey:issuer.privateKey,salt:auth.salt,authHash:auth.authHash,sessionKey:auth.sessionKey};
 }
 async function hmacKey(c) {return crypto.subtle.importKey("raw",bytes(c.sessionKey),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
 async function session(c) {
