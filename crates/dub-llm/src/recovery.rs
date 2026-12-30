@@ -39,7 +39,7 @@ impl LaunchSettings {
         self.ctx = self.ctx.min(8192);
         self.ubatch = cap(self.ubatch, if vision { 1024 } else { 256 });
         self.batch = cap(self.batch, if vision { 1024 } else { 512 });
-        if self.layers != 0 && memory.total_vram_mib > 0 {
+        if self.layers != 0 && memory.total_vram_mib > 0 && memory.free_vram_mib <= 8192 {
             // A conservative upper bound, not a claim about exact llama.cpp tensor allocations.
             // Keep room for the KV cache, compute buffers, the projector and Windows display.
             let reserve = if vision { 2304 } else { 1792 };
@@ -118,6 +118,15 @@ mod tests {
         assert_eq!(defaults().adaptive(m, false), defaults());
         let manual = LaunchSettings { layers: 0, ctx: 2048, ubatch: Some(64), batch: Some(128) };
         assert_eq!(manual.adaptive(laptop(2300), false), manual);
+    }
+
+    #[test]
+    fn ram_pressure_does_not_move_weights_off_a_roomy_gpu() {
+        let m = MemoryInfo { total_ram_mib: 16384, available_ram_mib: 1900, total_vram_mib: 24576, free_vram_mib: 22000 };
+        let selected = defaults().adaptive(m, false);
+        assert_eq!(selected.layers, -1);
+        assert_eq!(selected.ctx, 8192);
+        assert_eq!(selected.ubatch, Some(256));
     }
 
     #[test]
