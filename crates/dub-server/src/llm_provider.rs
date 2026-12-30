@@ -35,6 +35,7 @@ pub enum LlmProvider {
     Local {
         _server: LlamaServer,
         client: ChatClient,
+        model_name: String,
     },
     /// Локальный сервер пользователя или OpenRouter: только HTTP-клиент.
     Remote {
@@ -54,7 +55,7 @@ impl LlmProvider {
     /// Кто отвечает — для строк прогресса.
     pub fn describe(&self) -> String {
         match self {
-            LlmProvider::Local { _server, .. } => format!("Gemma (llama-server; {})", _server.launch_summary()),
+            LlmProvider::Local { _server, model_name, .. } => format!("{} (llama-server; {})", model_name, _server.launch_summary()),
             LlmProvider::Remote { label, .. } => label.clone(),
         }
     }
@@ -69,16 +70,74 @@ pub struct LlmOpen<'a> {
 }
 
 /// Свой llama-server с Gemma; `with_mmproj` — с проектором для кадров (он обязан быть на диске).
+/// The previous dubbing stages have finished. Release only known cached local models,
+/// without modifying project files, before evaluating the actual memory budget.
+pub fn release_local_models() {
+    crate::tts_host::unload();
+    crate::acpp::unload(&[crate::acpp::PARAKEET, crate::acpp::NEMOTRON, crate::acpp::DIAR,
+        crate::acpp::CRISPERWHISPER, crate::acpp::HIGGS, crate::acpp::SUPERTONIC, crate::acpp::AUDIO8]);
+}
+
+pub fn is_allocation_failure(reason: &str) -> bool {
+    let log = reason.to_ascii_lowercase();
+    ["out of memory", "failed to allocate", "unable to allocate", "std::bad_alloc",
+        "paging file is too small", "cuda_error_out_of_memory", "failed to create context"]
+        .iter().any(|word| log.contains(*word))
+}
+
+/// CPU/GPU exhausted its bounded retries: use the checked, resumable component downloader
+/// when Auto mode requests the compact fallback. Do not touch other provider selections.
+fn fetch_compact(repo_root: &Path, mroot: &Path, progress: &crate::setup::ProgressCb) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
+    crate::jobs::check_cancelled()?;
+    if !crate::models::compact_mt_installed(mroot) {
+        progress(serde_json::json!({ "stage": "download", "msg": t!("setup-fetching-missing"), "component": "gemma-e2b" }));
+        let ctl = crate::jobs::current();
+        let cancel = move || ctl.as_ref().is_some_and(|c| c.is_cancelled());
+        crate::setup::download_components(repo_root, &["gemma-e2b".to_string()], &cancel, progress)
+            .map_err(|e| e.detail)?;
+    }
+    if !crate::models::compact_mt_installed(mroot) {
+        return Err(t!("llm-gemma-missing", path = crate::models::compact_mt_paths(mroot).0.display().to_string()));
+    }
+    Ok(crate::models::compact_mt_paths(mroot))
+}
+
+fn may_fallback(o: &LlmOpen, reason: &str) -> bool {
+    crate::models::llm_backend(o.models_root, "llm") == LlmBackend::Local
+        && crate::models::mt_mode(&crate::models::load_selection(o.models_root)) == "auto"
+        && o.mt_model != crate::models::compact_mt_paths(o.models_root).0.as_path()
+        && is_allocation_failure(reason)
+}
+
+pub fn open_pair_hybrid(o: &LlmOpen, repo_root: &Path, progress: &crate::setup::ProgressCb) -> Result<LlmPair, String> {
+    match open_pair(o) {
+        Err(reason) if may_fallback(o, &reason) => {
+            tracing::warn!("Full Gemma exhausted memory retries; trying compact model: {reason}");
+            let (mt, mm) = fetch_compact(repo_root, o.models_root, progress)?;
+            open_pair(&LlmOpen { llama_bin: o.llama_bin, mt_model: &mt, mmproj: &mm, models_root: o.models_root })
+        }
+        result => result,
+    }
+}
+
+pub fn open_text_hybrid(o: &LlmOpen, repo_root: &Path, progress: &crate::setup::ProgressCb) -> Result<LlmProvider, String> {
+    match open(o, LlmMode::Text) {
+        Err(reason) if may_fallback(o, &reason) => {
+            tracing::warn!("Full Gemma exhausted memory retries; trying compact model: {reason}");
+            let (mt, mm) = fetch_compact(repo_root, o.models_root, progress)?;
+            open(&LlmOpen { llama_bin: o.llama_bin, mt_model: &mt, mmproj: &mm, models_root: o.models_root }, LlmMode::Text)
+        }
+        result => result,
+    }
+}
+
 fn start_gemma(o: &LlmOpen, with_mmproj: bool) -> Result<LlmProvider, String> {
     if !o.llama_bin.is_file() {
         return Err(t!("llm-llama-server-missing", path = o.llama_bin.display().to_string()));
     }
-    let selection = crate::models::load_selection(o.models_root);
-    let compact = crate::models::preferred_mt_component(&selection) == "gemma-e2b"
-        && crate::models::compact_mt_installed(o.models_root);
-    let compact_paths = crate::models::compact_mt_paths(o.models_root);
-    let model = if compact { compact_paths.0.as_path() } else { o.mt_model };
-    let projector = if compact { compact_paths.1.as_path() } else { o.mmproj };
+    let model = o.mt_model;
+    let projector = o.mmproj;
+    let compact = model == crate::models::compact_mt_paths(o.models_root).0.as_path();
     if !model.is_file() {
         return Err(t!("llm-gemma-missing", path = model.display().to_string()));
     }
@@ -98,12 +157,7 @@ fn start_gemma(o: &LlmOpen, with_mmproj: bool) -> Result<LlmProvider, String> {
     if crate::setup::llama_build() == crate::acpp::Build::Cpu {
         opts.n_gpu_layers = 0;
     }
-    // Gemma does not share the card with the voicing model the process keeps
-    crate::tts_host::unload();
-    // Recognition and diarization servers are long-lived. Release their models before
-    // reading available memory; the completed audio/recognition stages remain on disk.
-    crate::acpp::unload(&[crate::acpp::PARAKEET, crate::acpp::NEMOTRON, crate::acpp::DIAR,
-        crate::acpp::CRISPERWHISPER, crate::acpp::HIGGS, crate::acpp::SUPERTONIC, crate::acpp::AUDIO8]);
+    release_local_models();
     let hw = crate::hw::snapshot();
     opts = opts.with_memory(MemoryInfo {
         total_ram_mib: crate::hw::total_ram() >> 20,
@@ -111,11 +165,13 @@ fn start_gemma(o: &LlmOpen, with_mmproj: bool) -> Result<LlmProvider, String> {
         total_vram_mib: crate::hw::total_vram() >> 20,
         free_vram_mib: hw.free_vram >> 20,
         model_mib: std::fs::metadata(model).map(|m| (m.len() + (1 << 20) - 1) >> 20).unwrap_or(0),
+        commit_available_mib: crate::hw::commit_headroom().map(|n| n >> 20),
     });
     let server = LlamaServer::start(&opts).map_err(|e| e.localize())?;
     let client = ChatClient::new(server.base_url()).map_err(|e| t!("llm-chat-client", error = e.localize()))?
         .with_local_context(server.context_size());
-    Ok(LlmProvider::Local { _server: server, client })
+    let model_name = if compact { "Gemma E2B".into() } else { "Gemma 12B".into() };
+    Ok(LlmProvider::Local { _server: server, client, model_name })
 }
 
 fn open_server(o: &LlmOpen, mode: LlmMode) -> Result<LlmProvider, String> {

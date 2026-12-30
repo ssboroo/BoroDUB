@@ -161,6 +161,7 @@ pub fn is_selection_key(key: &str) -> bool {
             | "tts_backend"     // voicing engines (Higgs and Supertonic in audiocpp_server, Qwen3-TTS): auto|gpu|vulkan|cpu
             | "gpu_index"       // карта NVIDIA по порядку PCI (как nvidia-smi); "auto" — как решит драйвер; со следующего запуска
             // Лимиты RAM (видимые контролы в настройках, НЕ авто-магия): против OOM на слабой памяти.
+            | "mt_mode"         // auto, quality (12B), speed (E2B)
             | "llama_ubatch"    // размер prefill-батча Gemma (меньше = меньше пиковый буфер графа prefill)
             | "higgs_ref_secs"  // длина реф-клипа клона голоса (меньше = меньше prefill Higgs; <12с спасает 32ГБ)
             | "bench"           // пер-стадийный бенчмарк (bench.json + ⏱ в журнале); галка в настройках, ВЫКЛ по умолчанию
@@ -206,6 +207,7 @@ pub fn is_selection_key(key: &str) -> bool {
 /// Допустимое значение слота, у которого значения — перечень. Для прочих слотов — любое непустое.
 pub fn is_selection_value(key: &str, value: &str) -> bool {
     match key {
+        "mt_mode" => matches!(value, "auto" | "quality" | "speed"),
         "llm_provider" | "vision_provider" => LlmBackend::parse(value).is_some(),
         "tts_provider" => matches!(value, "local" | "openrouter" | "google"),
         "cloud_ok_recognition" | "cloud_ok_translation" | "cloud_ok_vision" | "cloud_ok_voicing" => matches!(value, "0" | "1"),
@@ -1083,14 +1085,39 @@ pub fn prefer_compact_mt(total_ram: u64, total_vram: u64) -> bool {
         || (total_vram > 0 && total_vram <= 8704 * (1u64 << 20))
 }
 
-pub fn preferred_mt_component(sel: &Value) -> String {
-    let selected = sel.get("mt").and_then(Value::as_str).unwrap_or("q4_0");
-    if selected == "e2b" || prefer_compact_mt(crate::hw::total_ram(), crate::hw::total_vram()) {
+pub fn mt_mode(sel: &Value) -> &str {
+    match sel.get("mt_mode").and_then(Value::as_str) {
+        Some("quality") => "quality",
+        Some("speed") => "speed",
+        _ => "auto",
+    }
+}
+
+/// Budget actual free memory, leaving headroom for Windows display, KV/compute and the OS.
+/// Mapped weights can be backed by the GGUF on disk; do not treat the paging file as fast RAM.
+pub use dub_llm::full_model_fits;
+
+pub fn preferred_mt_component(mroot: &Path, sel: &Value) -> String {
+    let mode = mt_mode(sel);
+    if mode == "speed" { return "gemma-e2b".into(); }
+    let (full, _) = resolve_full_mt(mroot, sel);
+    let full_size = std::fs::metadata(&full).ok().filter(|m| m.is_file()).map(|m| m.len().div_ceil(1 << 20));
+    let full_component = full.parent().and_then(Path::file_name).and_then(|x| x.to_str())
+        .and_then(|dir| dir.strip_prefix("mt-")).map(|q| format!("gemma-{q}"))
+        .unwrap_or_else(|| "gemma".into());
+    if mode == "quality" { return full_component; }
+    if let Some(size) = full_size {
+        let hw = crate::hw::snapshot();
+        if full_model_fits(size, hw.free_vram >> 20, crate::hw::available_ram() >> 20,
+            crate::hw::commit_headroom().map(|n| n >> 20)) {
+            return full_component;
+        }
+        return "gemma-e2b".into();
+    }
+    if compact_mt_installed(mroot) || prefer_compact_mt(crate::hw::total_ram(), crate::hw::total_vram()) {
         "gemma-e2b".into()
-    } else if selected == "q4_0" || selected.is_empty() {
-        "gemma".into()
     } else {
-        format!("gemma-{selected}")
+        full_component
     }
 }
 
@@ -1108,7 +1135,7 @@ pub fn compact_mt_installed(mroot: &Path) -> bool {
 /// Gemma MT + vision: папки mt-q8_0/mt-q6_k/mt-q5_0 + mt (q4_0-дефолт). Возврат (модель, mmproj).
 /// Каталог годится, только если есть И модель, И mmproj (полускачанный игнорируется). Имя файла не
 /// важно — берём любой .gguf (mmproj по подстроке). Env-root уже учтён в mroot.
-pub fn resolve_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
+fn resolve_full_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
     let dir_for = |q: &str| {
         if q == "q4_0" { mroot.join("mt") } else { mroot.join(format!("mt-{q}")) }
     };
@@ -1135,27 +1162,27 @@ pub fn resolve_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
             _ => None,
         }
     };
-    if pick(sel, "mt") == Some("e2b") && compact_mt_installed(mroot) {
-        return compact_mt_paths(mroot);
-    }
-    if prefer_compact_mt(crate::hw::total_ram(), crate::hw::total_vram()) && compact_mt_installed(mroot) {
-        return compact_mt_paths(mroot);
-    }
     if let Some(q) = pick(sel, "mt").filter(|q| *q != "e2b") {
         if let Some(r) = try_dir(q) {
             return r;
         }
     }
-    for q in ["q8_0", "q6_k", "q5_0", "q4_0"] {
+    for q in ["q4_0", "q5_0", "q6_k", "q8_0"] {
         if let Some(r) = try_dir(q) {
             return r;
         }
     }
-    if compact_mt_installed(mroot) { return compact_mt_paths(mroot); }
     (
         mroot.join("mt").join("gemma-4-12b-it-qat-q4_0.gguf"),
         mroot.join("mt").join("mmproj-gemma-4-12b-it-qat-q4_0.gguf"),
     )
+}
+
+pub fn resolve_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
+    if preferred_mt_component(mroot, sel) == "gemma-e2b" && compact_mt_installed(mroot) {
+        return compact_mt_paths(mroot);
+    }
+    resolve_full_mt(mroot, sel)
 }
 
 #[cfg(test)]
@@ -1168,6 +1195,24 @@ mod compact_mt_tests {
         assert!(!prefer_compact_mt(0, 0));
         assert_eq!(component_selection("gemma-e2b"), vec![("mt", "e2b".into())]);
     }
+    #[test]
+    fn hybrid_budget_uses_both_devices_and_respects_commit_headroom() {
+        // 12B fits across 6 GiB free VRAM and 5 GiB RAM, not when either is exhausted.
+        assert!(full_model_fits(6653, 6144, 5120, Some(4096)));
+        assert!(!full_model_fits(6653, 6144, 804, Some(4096)));
+        assert!(!full_model_fits(6653, 6144, 5120, Some(256)));
+        assert!(full_model_fits(3195, 0, 6000, None));
+    }
+
+    #[test]
+    fn mode_is_explicit_and_auto_is_default() {
+        assert_eq!(mt_mode(&serde_json::json!({})), "auto");
+        assert_eq!(mt_mode(&serde_json::json!({"mt_mode":"quality"})), "quality");
+        assert_eq!(mt_mode(&serde_json::json!({"mt_mode":"speed"})), "speed");
+        assert!(is_selection_value("mt_mode", "quality"));
+        assert!(!is_selection_value("mt_mode", "bogus"));
+    }
+
     #[test]
     fn incomplete_compact_files_are_not_used() {
         let root = tempfile::tempdir().unwrap();

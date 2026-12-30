@@ -49,8 +49,10 @@ jobs:
           Set-Location $env:RUNNER_TEMP
           $exe = Get-ChildItem llama -Recurse -Filter llama-server.exe | Select-Object -First 1
           if (!$exe) { throw 'llama-server.exe missing' }
+          $help = (& $exe.FullName --help 2>&1 | Out-String)
+          if ($help -notmatch '--fit-target' -or $help -notmatch '--mmap') { throw 'Runtime lacks hybrid placement flags' }
           $model = (Resolve-Path gemma-e2b.gguf).Path
-          $proc = Start-Process -FilePath $exe.FullName -ArgumentList @('-m', ('"' + $model + '"'), '-ngl', '0', '-c', '3072', '-ub', '64', '-b', '128', '--flash-attn', 'on', '--parallel', '1', '--jinja', '--host', '127.0.0.1', '--port', '19091') -PassThru -RedirectStandardOutput llama-stdout.log -RedirectStandardError llama-stderr.log
+          $proc = Start-Process -FilePath $exe.FullName -ArgumentList @('-m', ('"' + $model + '"'), '-ngl', '0', '--mmap', '-c', '3072', '-ub', '64', '-b', '128', '--flash-attn', 'on', '--parallel', '1', '--jinja', '--host', '127.0.0.1', '--port', '19091') -PassThru -RedirectStandardOutput llama-stdout.log -RedirectStandardError llama-stderr.log
           try {
             $ready = $false
             for ($i=0; $i -lt 180; $i++) {

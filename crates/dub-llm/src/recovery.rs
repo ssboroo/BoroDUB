@@ -6,6 +6,14 @@ pub struct MemoryInfo {
     pub total_vram_mib: u64,
     pub free_vram_mib: u64,
     pub model_mib: u64,
+    pub commit_available_mib: Option<u64>,
+}
+
+pub fn full_model_fits(model_mib: u64, free_vram_mib: u64, free_ram_mib: u64, commit_mib: Option<u64>) -> bool {
+    let gpu_weights = free_vram_mib.saturating_sub(1536);
+    let host_weights = model_mib.saturating_sub(gpu_weights);
+    let host_need = host_weights.saturating_add(1536);
+    free_ram_mib >= host_need && commit_mib.is_none_or(|headroom| headroom >= 1536)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,10 +38,11 @@ impl MemoryInfo {
             || (self.total_vram_mib > 0 && (self.total_vram_mib <= 8704 || self.free_vram_mib <= 6144))
     }
 
-    fn cpu_retry_allowed(self, vision: bool) -> bool {
+    pub(crate) fn cpu_retry_allowed(self, vision: bool) -> bool {
         // CPU placement also needs room for the mapped 12B weights, KV cache and working buffers.
         let need = if self.model_mib > 0 { self.model_mib + if vision { 2560 } else { 1536 } } else if vision { 9216 } else { 8192 };
-        self.total_ram_mib == 0 || self.available_ram_mib >= need
+        (self.total_ram_mib == 0 || self.available_ram_mib >= need)
+            && self.commit_available_mib.is_none_or(|commit| commit >= (if vision { 2560 } else { 1536 }))
     }
 }
 
@@ -46,20 +55,23 @@ impl LaunchSettings {
         self.ctx = self.ctx.min(if tight_ram { if vision { 6144 } else { 4096 } } else { 8192 });
         self.ubatch = cap(self.ubatch, if vision { 1024 } else if tight_ram { 128 } else { 256 });
         self.batch = cap(self.batch, if vision { 1024 } else if tight_ram { 256 } else { 512 });
-        // A compact model that fits with headroom can use llama.cpp's automatic placement.
-        let compact_fits = memory.model_mib > 0 && memory.model_mib <= 4096 && memory.free_vram_mib >= memory.model_mib + if vision { 2304 } else { 1792 };
-        if self.layers != 0 && !compact_fits && memory.total_vram_mib > 0 && memory.free_vram_mib <= 8192 {
-            // A conservative upper bound, not a claim about exact llama.cpp tensor allocations.
-            // Keep room for the KV cache, compute buffers, the projector and Windows display.
-            let reserve = if vision { 2304 } else { 1792 };
-            let ceiling = (memory.free_vram_mib.saturating_sub(reserve) / 160).clamp(1, 24) as i32;
-            self.layers = if self.layers < 0 { ceiling } else { self.layers.min(ceiling) };
+        // Keep unrestricted (-1) automatic GPU placement for the first attempt.
+        // llama.cpp measures actual GGUF tensors and free device memory. Explicit
+        // layer limits are only used on recovery or when supplied by the caller.
+        if self.layers == -1 && memory.total_vram_mib > 0 && memory.free_vram_mib < 512
+            && memory.cpu_retry_allowed(vision) {
+            self.layers = 0;
         }
         self
     }
 
     fn fewer_layers(self, memory: MemoryInfo, vision: bool) -> Option<i32> {
-        if self.layers < 0 || self.layers > 16 { Some(16) }
+        if self.layers < 0 {
+            let reserve = if vision { 1536 } else { 1024 };
+            let initial = if memory.total_vram_mib > 0 { (memory.free_vram_mib.saturating_sub(reserve) / 160).clamp(1, 16) as i32 } else { 16 };
+            Some(initial)
+        }
+        else if self.layers > 16 { Some(16) }
         else if self.layers > 8 { Some(8) }
         else if self.layers > 4 { Some(4) }
         else if self.layers > 2 { Some(2) }
@@ -140,12 +152,12 @@ mod tests {
         LaunchSettings { layers: -1, ctx: 12288, ubatch: None, batch: None, cache: CacheMode::F16 }
     }
     fn laptop(available: u64) -> MemoryInfo {
-        MemoryInfo { total_ram_mib: 16087, available_ram_mib: available, total_vram_mib: 8187, free_vram_mib: 7068, model_mib: 6653 }
+        MemoryInfo { total_ram_mib: 16087, available_ram_mib: available, total_vram_mib: 8187, free_vram_mib: 7068, model_mib: 6653, commit_available_mib: None }
     }
     #[test]
     fn constrained_laptop_starts_conservatively() {
         let text = defaults().adaptive(laptop(2388), false);
-        assert_eq!(text, LaunchSettings { layers: 24, ctx: 4096, ubatch: Some(128), batch: Some(256), cache: CacheMode::F16 });
+        assert_eq!(text, LaunchSettings { layers: -1, ctx: 4096, ubatch: Some(128), batch: Some(256), cache: CacheMode::F16 });
         let vision = defaults().adaptive(laptop(2388), true);
         assert_eq!(vision.ctx, 6144);
         assert_eq!(vision.ubatch, Some(1024));
@@ -170,13 +182,14 @@ mod tests {
     }
     #[test]
     fn capable_machine_and_manual_lower_settings_are_preserved() {
-        let m = MemoryInfo { total_ram_mib: 65536, available_ram_mib: 48000, total_vram_mib: 24576, free_vram_mib: 23000, model_mib: 6653 };
+        let m = MemoryInfo { total_ram_mib: 65536, available_ram_mib: 48000, total_vram_mib: 24576, free_vram_mib: 23000, model_mib: 6653, commit_available_mib: None };
         assert_eq!(defaults().adaptive(m, false), defaults());
         let manual = LaunchSettings { layers: 0, ctx: 2048, ubatch: Some(64), batch: Some(128), cache: CacheMode::F16 };
         assert_eq!(manual.adaptive(laptop(2300), false), manual);
         let mut constrained = laptop(8000);
         constrained.free_vram_mib = 3200;
-        assert!(defaults().adaptive(constrained, true).layers < defaults().adaptive(laptop(8000), true).layers);
+        assert_eq!(defaults().adaptive(constrained, true).layers, -1);
+        assert!(defaults().adaptive(constrained, true).fewer_layers(constrained, true).unwrap() < defaults().fewer_layers(laptop(8000), true).unwrap());
     }
     #[test]
     fn retry_sequence_is_bounded_and_keeps_vision_microbatch() {
@@ -211,6 +224,8 @@ mod tests {
         mem.model_mib = 3195;
         mem.available_ram_mib = 5500;
         assert_eq!(one.next(mem, false, error).unwrap().layers, 0);
+        mem.commit_available_mib = Some(128);
+        assert_eq!(one.next(mem, false, error), None);
     }
 
     #[test]
@@ -220,7 +235,16 @@ mod tests {
         assert_eq!(defaults().adaptive(mem, false).layers, -1);
         assert_eq!(defaults().adaptive(mem, true).layers, -1);
         mem.free_vram_mib = 1800;
-        assert!(defaults().adaptive(mem, false).layers <= 1);
+        assert_eq!(defaults().adaptive(mem, false).layers, -1);
+        assert!(defaults().fewer_layers(mem, false).unwrap() <= 4);
+    }
+
+    #[test]
+    fn hybrid_fit_accounts_for_both_devices_and_commit() {
+        assert!(full_model_fits(6653, 6144, 5120, Some(4096)));
+        assert!(!full_model_fits(6653, 6144, 804, Some(4096)));
+        assert!(!full_model_fits(6653, 6144, 5120, Some(256)));
+        assert!(full_model_fits(3195, 0, 6000, None));
     }
 
     #[test]

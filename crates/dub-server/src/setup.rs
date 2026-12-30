@@ -2434,12 +2434,12 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
             c.requirement = Requirement::Optional;
         }
     }
-    if !cloud_llm && crate::models::prefer_compact_mt(crate::hw::total_ram(), crate::hw::total_vram()) {
-        // The full model is not required on low-memory machines; the next translate
-        // job can also fetch Lite with ordinary progress and cancellation.
+    if !cloud_llm {
+        let preferred = crate::models::preferred_mt_component(&mroot, &crate::models::load_selection(&mroot));
         for c in &mut comps {
-            if c.id == "gemma" { c.requirement = Requirement::Optional; }
-            if c.id == "gemma-e2b" { c.requirement = Requirement::Required; }
+            if c.id.starts_with("gemma") {
+                c.requirement = if c.id == preferred { Requirement::Required } else { Requirement::Optional };
+            }
         }
     }
     // Backend локальных стадий: в CPU-режиме (без NVIDIA) CUDA-компоненты не нужны — сепарация идёт

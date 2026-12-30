@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::LlmError;
-pub use recovery::MemoryInfo;
+pub use recovery::{full_model_fits, MemoryInfo};
 use recovery::{CacheMode, LaunchSettings};
 
 /// Микробатч vision-режима по умолчанию: с запасом больше потолка токенов кадра Gemma 4 (~1100).
@@ -202,6 +202,10 @@ impl LlamaServer {
                     tracing::warn!("Gemma allocation failed; retrying with {:?} instead of {:?}", next, settings);
                     settings = next;
                 }
+                Err(LlmError::NoGpuDevice { .. }) if settings.layers < 0 && opts.memory.cpu_retry_allowed(vision) => {
+                    tracing::warn!("No usable GPU placement; retrying on CPU with available host memory");
+                    settings.layers = 0;
+                }
                 result => return result,
             }
         }
@@ -236,6 +240,7 @@ impl LlamaServer {
             .arg("--flash-attn")
             .arg("on")
             // один запрос за раз (пайплайн последовательный) — не раздуваем KV-кэш параллельными слотами.
+            .arg("--mmap")
             .arg("--parallel")
             .arg("1")
             // ОБЯЗАТЕЛЬНО: Jinja-движок шаблонов. Без него llama-server игнорирует chat_template_kwargs
@@ -253,6 +258,12 @@ impl LlamaServer {
         // -ngl puts that many layers on the card even where they do not fit, and the load aborts.
         if ngl >= 0 {
             cmd.arg("-ngl").arg(ngl.to_string());
+        } else {
+            let vision = opts.mmproj.as_ref().is_some_and(|m| m.is_file());
+            let tight_host = opts.memory.available_ram_mib > 0 && opts.memory.available_ram_mib <= 4096;
+            // Reserve device headroom without pre-assigning a guessed layer count.
+            let margin = if vision { 1536 } else if tight_host { 768 } else { 1024 };
+            cmd.arg("--fit").arg("on").arg("--fit-target").arg(margin.to_string());
         }
         // Лимит батча prefill против OOM «prefill graph» на слабой RAM. Приоритет: настройка UI
         // (opts.ubatch) -> env DUB_STUDIO_LLAMA_UBATCH -> дефолт llama (не передаём флаг).
@@ -334,7 +345,7 @@ impl LlamaServer {
         for line in &devices {
             tracing::info!("llama-server: {line}");
         }
-        if ngl != 0 {
+        if ngl > 0 {
             if let Some(line) = devices.iter().find(|l| l.contains("offloaded 0/")) {
                 return Err(LlmError::NoGpuDevice { detail: line.clone() });
             }

@@ -74,8 +74,8 @@ const UNTRANSLATED_FAIL_SHARE: f64 = 0.5;
 fn ensure_local_gemma(paths: &AnalyzePaths, progress: &Progress) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
     let mroot = &paths.models_root;
     let selection = crate::models::load_selection(mroot);
-    let component = crate::models::preferred_mt_component(&selection);
-    let resolved = crate::models::resolve_mt(mroot, &selection);
+    let component = crate::models::preferred_mt_component(mroot, &selection);
+    let resolved = if component == "gemma-e2b" { crate::models::compact_mt_paths(mroot) } else { crate::models::resolve_mt(mroot, &selection) };
     if crate::models::llm_backend(mroot, "llm") != crate::models::LlmBackend::Local {
         return Ok(resolved);
     }
@@ -83,6 +83,7 @@ fn ensure_local_gemma(paths: &AnalyzePaths, progress: &Progress) -> Result<(std:
     if compact_ready && resolved.0.is_file() && paths.llama_bin.is_file() {
         return Ok(resolved);
     }
+    let want_compact = component == "gemma-e2b";
     let mut need = vec![component];
     if !paths.llama_bin.is_file() {
         need.push("llama".to_string());
@@ -92,7 +93,7 @@ fn ensure_local_gemma(paths: &AnalyzePaths, progress: &Progress) -> Result<(std:
     let cancel = move || ctl.as_ref().is_some_and(|c| c.is_cancelled());
     let cb = |event: Value| progress(event);
     crate::setup::download_components(&paths.repo_root, &need, &cancel, &cb).map_err(|e| t!("translate-no-llm", error = e.detail))?;
-    Ok(crate::models::resolve_mt(mroot, &crate::models::load_selection(mroot)))
+    if want_compact { Ok(crate::models::compact_mt_paths(mroot)) } else { Ok(crate::models::resolve_mt(mroot, &crate::models::load_selection(mroot))) }
 }
 
 pub fn stage(
@@ -138,13 +139,16 @@ pub fn stage(
     // Провайдеры перевода и vision выбираются независимо (своя Gemma / локальный сервер / OpenRouter): облачный
     // перевод не требует локальных весов. Перевод недоступен — Err с причиной; недоступный vision перевод
     // не останавливает.
+    if crate::models::local_gemma_needed(&paths.models_root) {
+        crate::llm_provider::release_local_models();
+    }
     let (mt_model, mmproj) = ensure_local_gemma(paths, progress)?;
-    let pair = match crate::llm_provider::open_pair(&crate::llm_provider::LlmOpen {
+    let pair = match crate::llm_provider::open_pair_hybrid(&crate::llm_provider::LlmOpen {
         llama_bin: &paths.llama_bin,
         mt_model: &mt_model,
         mmproj: &mmproj,
         models_root: &paths.models_root,
-    }) {
+    }, &paths.repo_root, &|event| progress(event)) {
         Ok(pair) => {
             emit(progress, "translate", &pair.describe());
             pair

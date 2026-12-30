@@ -456,6 +456,11 @@
     "proxyProblem": "已保存的地址无法识别（{{detail}}）——修正之前请求将直连"
   },
   "providers": {
+    "hybridMode": "混合内存模式",
+    "hybridAuto": "智能自动 — 根据可用内存调整",
+    "hybridQuality": "质量 — Gemma 12B",
+    "hybridSpeed": "速度 — Gemma E2B",
+    "hybridHint": "自动模式结合 GPU、CPU 和 RAM，内存不足时切换到轻量模型。",
     "translate": "翻译",
     "translateHint": "配音和字幕文本",
     "vision": "画面分析（视觉）",

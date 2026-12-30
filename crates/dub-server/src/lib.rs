@@ -1062,7 +1062,8 @@ fn ensure_job_components(
     // the cloud or without translation did not need them, and a mode switch from it does).
     let local_llm = ["llm", "vision"].iter().any(|stage| models::llm_backend(models_root, stage) == models::LlmBackend::Local);
     if translating && local_llm {
-        let gemma = models::preferred_mt_component(&sel);
+        crate::llm_provider::release_local_models();
+        let gemma = models::preferred_mt_component(models_root, &sel);
         for id in ["llama".to_string(), gemma] {
             if missing(&id) {
                 need.push(id);
@@ -2988,7 +2989,6 @@ async fn export_lang_enqueue(st: &AppState, pid: &str, args: &Value,
     }
     let llama_bin = st.llama_bin.clone();
     // Квант Gemma — выбранный сейчас (models::resolve_mt), а не найденный при старте сервера.
-    let (mt_model, _) = models::resolve_mt(&st.models_root, &models::load_selection(&st.models_root));
     let models_root_xl = st.models_root.clone();
     let paths = render_paths(st, &dst_dir, input);
     let dst_for_job = dst_dir.clone();
@@ -3010,14 +3010,15 @@ async fn export_lang_enqueue(st: &AppState, pid: &str, args: &Value,
             progress(json!({ "type": "progress", "stage": "translate",
                 "msg": t!("translate-lines-to", count = p.segments.len(), lang = lang_c.clone()) }));
             // LLM-провайдер перевода: своя Gemma (плоский MT), локальный сервер или OpenRouter.
-            let prov = crate::llm_provider::open(
+            let (mt_model, _) = models::resolve_mt(&models_root_xl, &models::load_selection(&models_root_xl));
+            let prov = crate::llm_provider::open_text_hybrid(
                 &crate::llm_provider::LlmOpen {
                     llama_bin: &llama_bin,
                     mt_model: &mt_model,
                     mmproj: std::path::Path::new(""),
                     models_root: &models_root_xl,
                 },
-                crate::llm_provider::LlmMode::Text,
+                &repo_root_xl, &|ev| progress(ev),
             )
             .map_err(|e| t!("translate-no-llm", error = e))?;
             let client = prov.client();
@@ -3144,7 +3145,6 @@ async fn retranslate_enqueue(st: &AppState, pid: &str, args: &Value,
         .map_err(|why| Box::new((StatusCode::CONFLICT, why).into_response()))?;
     let llama_bin = st.llama_bin.clone();
     // Квант Gemma — выбранный сейчас (models::resolve_mt), а не найденный при старте сервера.
-    let (mt_model, _) = models::resolve_mt(&st.models_root, &models::load_selection(&st.models_root));
     let models_root_xl = st.models_root.clone();
     let dir_for_job = dir.clone();
     let pid_res = pid.to_string();
@@ -3162,14 +3162,15 @@ async fn retranslate_enqueue(st: &AppState, pid: &str, args: &Value,
         let spoken = matches!(mode.as_str(), "dub" | "voiceover");
         progress(json!({ "type": "progress", "stage": "translate",
             "msg": t!("translate-lines-to", count = p.segments.len(), lang = lang_c.clone()) }));
-        let prov = crate::llm_provider::open(
+        let (mt_model, _) = models::resolve_mt(&models_root_xl, &models::load_selection(&models_root_xl));
+        let prov = crate::llm_provider::open_text_hybrid(
             &crate::llm_provider::LlmOpen {
                 llama_bin: &llama_bin,
                 mt_model: &mt_model,
                 mmproj: std::path::Path::new(""),
                 models_root: &models_root_xl,
             },
-            crate::llm_provider::LlmMode::Text,
+            &repo_root_xl, &|ev| progress(ev),
         )
         .map_err(|e| t!("translate-no-llm", error = e))?;
         let client = prov.client();

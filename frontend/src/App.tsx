@@ -121,7 +121,7 @@ const VARIANT_SLOT: Record<string, [string, string]> = {
   higgs: ["tts", "q8_0"], "higgs-q6_k": ["tts", "q6_k"], "higgs-q4_k_m": ["tts", "q4_k_m"], drama3: ["tts", "drama3"],
   "qwen3-tts": ["tts", "qwen3-tts"], "qwen3-tts-q8_0": ["tts", "qwen3-tts-q8_0"], supertonic3: ["tts", "supertonic3"], audio8: ["tts", "audio8"],
   parakeet: ["asr", "int8"], "parakeet-ultra": ["asr", "ultra-int8"],
-  gemma: ["mt", "q4_0"], "gemma-q5_0": ["mt", "q5_0"], "gemma-q6_k": ["mt", "q6_k"], "gemma-q8_0": ["mt", "q8_0"],
+  gemma: ["mt", "q4_0"], "gemma-e2b": ["mt", "e2b"], "gemma-q5_0": ["mt", "q5_0"], "gemma-q6_k": ["mt", "q6_k"], "gemma-q8_0": ["mt", "q8_0"],
   roformer: ["sep", "Q8_0"], "roformer-q5": ["sep", "Q5_0"], "roformer-q4": ["sep", "Q4_0"],
 };
 // Какой из ids сейчас активен по выбору (active.json из capabilities.selection).
@@ -528,7 +528,7 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
         <LlmProviders selection={cap?.selection} hasOrKey={hasOrKey} onChanged={loadCap} />
         {needsGemma && (
           <>
-            {variantPicker("Gemma-4 12B QAT + vision", ["gemma", "gemma-q5_0", "gemma-q6_k", "gemma-q8_0"])}
+            {variantPicker("Gemma-4 QAT + vision", ["gemma", "gemma-e2b", "gemma-q5_0", "gemma-q6_k", "gemma-q8_0"])}
             {rowOf("llama")}
             {status.llamaNote && <p className="text-[11px] text-[var(--color-muted)] px-1">{status.llamaNote}</p>}
           </>
@@ -766,7 +766,7 @@ function TopBar() {
     <header className="flex items-center gap-2 px-5 h-14 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
       <div className="flex items-center gap-3 shrink-0">
         <span className="flex items-center gap-2 font-bold tracking-tight">
-          <img src="/rainydub.png" alt="" width={28} height={28} className="rounded-[6px] shadow-[0_0_10px_rgba(83,173,255,0.28)]" />
+          <img src="/rainydub.svg" alt="" width={32} height={32} className="rounded-[7px] bg-white shadow-sm ring-1 ring-[var(--color-border)] shrink-0" />
           {t("app.name")}
           <span className="font-normal text-[11px] text-[var(--color-muted)] tracking-normal" title={t("app.name") + " v" + __APP_VERSION__}>v{__APP_VERSION__}</span>
         </span>
@@ -4240,7 +4240,7 @@ function FilesPanel() {
 // префикса (higgs — квант TTS, higgs-engine — движок, это РАЗНЫЕ вещи). Остальные компоненты — одиночные.
 const QUANT_GROUP: Record<string, string> = {
   higgs: "higgs", "higgs-q6_k": "higgs", "higgs-q4_k_m": "higgs",
-  gemma: "gemma", "gemma-q5_0": "gemma", "gemma-q6_k": "gemma", "gemma-q8_0": "gemma",
+  gemma: "gemma", "gemma-e2b": "gemma", "gemma-q5_0": "gemma", "gemma-q6_k": "gemma", "gemma-q8_0": "gemma",
   parakeet: "parakeet", "parakeet-ultra": "parakeet",
   roformer: "roformer", "roformer-q5": "roformer", "roformer-q4": "roformer",
   "qwen3-tts": "qwen3", "qwen3-tts-q8_0": "qwen3",

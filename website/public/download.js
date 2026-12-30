@@ -4,7 +4,7 @@
   const link = document.getElementById("installer-link");
   const checksum = document.getElementById("checksum-link");
   const heading = document.getElementById("download-version");
-  const versions = ["4.6.6", "4.6.5", "4.6.4"];
+  const versions = ["4.6.7", "4.6.6", "4.6.5", "4.6.4"];
   const name = "RainyDUB-Setup-x64.exe";
   async function find(version) {
     const tag = "v" + version;
@@ -21,7 +21,7 @@
       link.textContent = "Windows суулгагч татах · " + (asset.size / 1048576).toFixed(1) + " МБ";
       link.hidden = false;
       if (heading) heading.textContent = "RainyDUB " + version;
-      status.textContent = version === versions[0] ? "RainyDUB " + version + " татахад бэлэн. Ашиглахад лиценз шаардлагатай." : "4.6.6 шинэчлэл бэлтгэгдэж байна. " + version + " хувилбарыг татах боломжтой.";
+      status.textContent = version === versions[0] ? "RainyDUB " + version + " татахад бэлэн. Ашиглахад лиценз шаардлагатай." :  "4.6.7 шинэчлэл бэлтгэгдэж байна. " + version + " хувилбарыг татах боломжтой.";
       const hash = release.assets.find(a => a.name === "SHA256SUMS.txt" && a.state === "uploaded" && a.browser_download_url === base + "SHA256SUMS.txt");
       if (hash) { checksum.href = hash.browser_download_url; checksum.hidden = false; }
       return true;

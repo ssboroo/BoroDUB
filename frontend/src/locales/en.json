@@ -492,6 +492,11 @@
     "proxyProblem": "The saved address cannot be read ({{detail}}) — requests go direct until you fix it"
   },
   "providers": {
+    "hybridMode": "Hybrid memory mode",
+    "hybridAuto": "Smart Auto — adapt to available memory",
+    "hybridQuality": "Quality — Gemma 12B",
+    "hybridSpeed": "Speed — Gemma E2B",
+    "hybridHint": "Automatic mode combines GPU, CPU and RAM, switching to the compact model if memory is exhausted.",
     "translate": "Translation",
     "translateHint": "the dub and subtitle text",
     "vision": "Frame analysis (vision)",

@@ -149,6 +149,18 @@ export default function LlmProviders({ selection, hasOrKey, onChanged }: {
   return (
     <div className="space-y-1.5">
       {stageBlock("llm")}
+      {(llmProviderOf(selection, "llm") === "local" || llmProviderOf(selection, "vision") === "local") && (
+        <div className={`${rowCls} space-y-1.5`}>
+          <label htmlFor="hybrid-mode" className="block text-[12px] font-medium">{t("providers.hybridMode")}</label>
+          <select id="hybrid-mode" value={sel("mt_mode") || "auto"} className={selectCls}
+            onChange={(e) => { void set("mt_mode", e.target.value); }}>
+            <option value="auto">{t("providers.hybridAuto")}</option>
+            <option value="quality">{t("providers.hybridQuality")}</option>
+            <option value="speed">{t("providers.hybridSpeed")}</option>
+          </select>
+          <p className="text-[11px] text-[var(--color-muted)]">{t("providers.hybridHint")}</p>
+        </div>
+      )}
       {stageBlock("vision")}
       {usesAgent && (
         <div className={`${rowCls} space-y-1`}>

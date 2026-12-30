@@ -464,6 +464,11 @@
     "proxyProblem": "O endereço salvo não pode ser lido ({{detail}}) — as solicitações vão direto até você corrigi-lo"
   },
   "providers": {
+    "hybridMode": "Modo de memória híbrida",
+    "hybridAuto": "Automático — conforme a memória disponível",
+    "hybridQuality": "Qualidade — Gemma 12B",
+    "hybridSpeed": "Velocidade — Gemma E2B",
+    "hybridHint": "O modo automático combina GPU, CPU e RAM, mudando para o modelo compacto se faltar memória.",
     "translate": "Tradução",
     "translateHint": "texto da dublagem e das legendas",
     "vision": "Análise de quadros (visão)",

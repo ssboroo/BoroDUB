@@ -1,3 +1,10 @@
+## 2026-12-31 — 4.6.7
+
+- Smart Hybrid Engine: Auto, Quality (12B) and Speed (E2B) modes, automatic live GPU/host memory budgeting, Windows commit headroom, llama.cpp tensor-aware fit and mmap.
+- Auto uses installed 12B when the GPU plus available RAM can reasonably accommodate it; on allocation failure, uses the verified resumable E2B downloader and retries without losing completed stages. Quality mode keeps the full model; Speed mode uses compact Gemma.
+- Translation and retranslation use the same hybrid fallback; the progress label shows the model used. Existing license and project data are unchanged.
+- White brand tile and regenerated Windows icon assets; more readable text and select controls while preserving interface zoom.
+
 ## 2026-12-31 — 4.6.6
 
 - Low-memory computers automatically download and use the official compact Gemma-4 E2B QAT model with its matching vision projector, instead of requiring the 12B model. Downloads use the existing verified resumable downloader.

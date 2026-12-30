@@ -115,6 +115,23 @@ pub fn available_ram() -> u64 {
     sg.available_memory()
 }
 
+/// Windows system commit headroom (RAM + current paging-file backing), not free physical RAM.
+/// Unknown on failure or other platforms; a measured zero is distinct from unknown.
+pub fn commit_headroom() -> Option<u64> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
+        let mut info = PERFORMANCE_INFORMATION::default();
+        let size = std::mem::size_of::<PERFORMANCE_INFORMATION>() as u32;
+        info.cb = size;
+        if unsafe { GetPerformanceInfo(&mut info, size) } != 0 {
+            return Some((info.CommitLimit.saturating_sub(info.CommitTotal) as u64)
+                .saturating_mul(info.PageSize as u64));
+        }
+    }
+    None
+}
+
 /// Видеопамять карты, на которой считает CUDA, байт (NVML); 0 — карты нет или NVML не ответил. `DUB_STUDIO_SIMULATE_VRAM_GB` подменяет её.
 pub fn total_vram() -> u64 {
     if let Some(bytes) = simulated("DUB_STUDIO_SIMULATE_VRAM_GB") {

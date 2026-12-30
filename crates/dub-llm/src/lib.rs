@@ -16,7 +16,7 @@ pub mod test_http;
 
 pub use answer::without_thinking;
 pub use client::{server_base, ChatClient, Completion, Endpoint, Message, Part, Sampling, StructuredOutput};
-pub use server::{resolve_llama_bin, LlamaServer, MemoryInfo, ServerOpts};
+pub use server::{full_model_fits, resolve_llama_bin, LlamaServer, MemoryInfo, ServerOpts};
 
 use thiserror::Error;
 
