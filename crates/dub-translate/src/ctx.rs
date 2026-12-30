@@ -241,19 +241,24 @@ fn translate_lines(
 
     // Страховка от переполнения n_ctx: блок контекста (scene+audio) приклеивается к КАЖДОМУ чанку.
     // Если он раздулся (любой будущий источник) — обрезаем по бюджету символов, а не роняем перевод.
-    const CTX_CHAR_BUDGET: usize = 6000; // ≈1.5-2К токенов; n_ctx=12288 остаётся с запасом под строки+ответ
-    let ctx: String = if ctx.chars().count() > CTX_CHAR_BUDGET {
-        log(&Note::ContextTrimmed { chars: ctx.chars().count(), budget: CTX_CHAR_BUDGET });
-        format!("{}\n[context truncated]\n\n", ctx.chars().take(CTX_CHAR_BUDGET).collect::<String>())
+    let low_context = llm.local_context().is_some_and(|n| n <= 4096);
+    let tiny_context = llm.local_context().is_some_and(|n| n <= 2048);
+    let ctx_char_budget = if tiny_context { 300 } else if low_context { 800 } else { 6000 };
+    let ctx: String = if ctx.chars().count() > ctx_char_budget {
+        log(&Note::ContextTrimmed { chars: ctx.chars().count(), budget: ctx_char_budget });
+        format!("{}\n[context truncated]\n\n", ctx.chars().take(ctx_char_budget).collect::<String>())
     } else {
         ctx.to_string()
     };
 
-    let bounds = chunk_bounds(line_texts);
+    let bounds = if low_context {
+        let width = if tiny_context { 2 } else { 4 };
+        (0..line_texts.len()).step_by(width).map(|a| (a, (a + width).min(line_texts.len()))).collect()
+    } else { chunk_bounds(line_texts) };
     // Авто-пары имён — ТОЛЬКО на длинном скрипте (>1 чанка), как в HEAD: на коротком единый вызов без них
     // (питон-паритет). Их сбой перевод не валит — строка в журнал. Ремикс пишет новый текст: ни имён, ни
     // глоссария (как плоский rewrite).
-    let names = if bounds.len() > 1 && job.rewrite.is_none() {
+    let names = if bounds.len() > 1 && job.rewrite.is_none() && !low_context {
         let texts = line_texts.iter().map(|s| s.as_str());
         match crate::translate::glossary_pairs(llm, texts, &crate::translate::name_src(""), tgt, Some(6), &job.glossary) {
             Ok(pairs) => pairs,
@@ -320,13 +325,13 @@ numbering, match tone/slang/intent.{budget_rule}{g_rule}{style_c}{names_c}{gloss
         // строк после него. Только как СПРАВКА для связности, НЕ переводить их.
         let (lo, hi) = (idx[0], idx[idx.len() - 1]);
         let mut ctx_block = String::new();
-        let prev: Vec<String> = (lo.saturating_sub(CTX_BEFORE)..lo)
+        let prev: Vec<String> = (lo.saturating_sub(if tiny_context { 0 } else if low_context { 1 } else { CTX_BEFORE })..lo)
             .map(|gi| format!("{} => {}", line_texts[gi], done.get(&gi).map(String::as_str).unwrap_or("")))
             .collect();
         if !prev.is_empty() {
             ctx_block += &format!("=== PREVIOUS LINES (already translated, for continuity — do NOT re-output) ===\n{}\n\n", prev.join("\n"));
         }
-        let after: Vec<&str> = line_texts[(hi + 1).min(line_texts.len())..(hi + 1 + CTX_AFTER).min(line_texts.len())]
+        let after: Vec<&str> = line_texts[(hi + 1).min(line_texts.len())..(hi + 1 + if tiny_context { 0 } else if low_context { 1 } else { CTX_AFTER }).min(line_texts.len())]
             .iter()
             .map(String::as_str)
             .collect();

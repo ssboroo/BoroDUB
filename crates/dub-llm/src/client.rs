@@ -175,6 +175,7 @@ pub struct ChatClient {
     model: Option<String>,
     /// Запись каталога OpenRouter выбранной модели (что она принимает и как думает).
     profile: Option<ModelProfile>,
+    local_context: Option<u32>,
 }
 
 /// Текст ошибки reqwest вместе с цепочкой причин: верхний уровень («error sending request») не
@@ -219,10 +220,19 @@ impl ChatClient {
             .timeout(Duration::from_secs(600)) // целый транскрипт/vision-кадр может генериться долго
             .build()
             .map_err(|e| LlmError::Http(error_chain(&e)))?;
-        Ok(ChatClient { base_url, http, retries: 2, endpoint, auth: None, model: None, profile: None })
+        Ok(ChatClient { base_url, http, retries: 2, endpoint, auth: None, model: None, profile: None, local_context: None })
     }
 
     /// Клиент к своему llama-server (base_url = http://127.0.0.1:PORT).
+    pub fn with_local_context(mut self, context: u32) -> Self {
+        self.local_context = Some(context);
+        self
+    }
+
+    pub fn local_context(&self) -> Option<u32> {
+        self.local_context
+    }
+
     pub fn new(base_url: impl Into<String>) -> Result<Self, LlmError> {
         Self::build(base_url.into(), Endpoint::LlamaServer)
     }

@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use crate::LlmError;
 pub use recovery::MemoryInfo;
-use recovery::LaunchSettings;
+use recovery::{CacheMode, LaunchSettings};
 
 /// Микробатч vision-режима по умолчанию: с запасом больше потолка токенов кадра Gemma 4 (~1100).
 const VISION_UBATCH: u32 = 2048;
@@ -190,6 +190,7 @@ impl LlamaServer {
             ctx: env_u32_pos("DUB_STUDIO_LLAMA_CTX").unwrap_or(opts.ctx_size),
             ubatch: opts.ubatch.or_else(|| env_u32_pos("DUB_STUDIO_LLAMA_UBATCH")),
             batch: env_u32_pos("DUB_STUDIO_LLAMA_BATCH"),
+            cache: CacheMode::F16,
         }.adaptive(opts.memory, vision);
         tracing::info!("Gemma memory readings {:?}; selected {:?} (vision={vision})", opts.memory, settings);
         loop {
@@ -207,7 +208,7 @@ impl LlamaServer {
     }
 
     fn start_once(opts: &ServerOpts, settings: LaunchSettings) -> Result<Self, LlmError> {
-        let LaunchSettings { layers: ngl, ctx, ubatch, batch } = settings;
+        let LaunchSettings { layers: ngl, ctx, ubatch, batch, cache } = settings;
         if ngl != 0 {
             let (devices, detail) = list_devices(&opts.bin)?;
             if devices.is_empty() {
@@ -245,6 +246,9 @@ impl LlamaServer {
             .arg("4")
             .arg("--log-colors")
             .arg("off");
+        if cache == CacheMode::Q8 {
+            cmd.arg("--cache-type-k").arg("q8_0").arg("--cache-type-v").arg("q8_0");
+        }
         // -1 leaves the placement to llama-server's --fit, which adjusts only arguments that are not given: an explicit
         // -ngl puts that many layers on the card even where they do not fit, and the load aborts.
         if ngl >= 0 {
@@ -382,6 +386,10 @@ impl LlamaServer {
         &self.base_url
     }
 
+    pub fn context_size(&self) -> u32 {
+        self.settings.ctx
+    }
+
     /// The effective launch limits for progress and diagnostics.
     pub fn launch_summary(&self) -> String {
         let mut summary = format!("-c {} -ngl {}", self.settings.ctx, self.settings.layers);
@@ -391,6 +399,7 @@ impl LlamaServer {
         if let Some(batch) = self.settings.batch {
             summary.push_str(&format!(" -b {}", batch.max(self.settings.ubatch.unwrap_or(0))));
         }
+        if self.settings.cache == CacheMode::Q8 { summary.push_str(" KV=q8_0"); }
         summary
     }
 

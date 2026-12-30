@@ -99,7 +99,8 @@ fn start_gemma(o: &LlmOpen, with_mmproj: bool) -> Result<LlmProvider, String> {
         free_vram_mib: hw.free_vram >> 20,
     });
     let server = LlamaServer::start(&opts).map_err(|e| e.localize())?;
-    let client = ChatClient::new(server.base_url()).map_err(|e| t!("llm-chat-client", error = e.localize()))?;
+    let client = ChatClient::new(server.base_url()).map_err(|e| t!("llm-chat-client", error = e.localize()))?
+        .with_local_context(server.context_size());
     Ok(LlmProvider::Local { _server: server, client })
 }
 

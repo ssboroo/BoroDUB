@@ -1,3 +1,8 @@
+## 2026-12-30 — 4.6.5
+
+- Recover from Gemma host-memory/KV allocation failures with 3072/2048-token text contexts, reduced prefill batches and Q8 KV cache retries; retain f16 fallback for incompatible builds.
+- Constrained translation uses smaller batches, trims auxiliary context, and preserves the existing resume process and license compatibility.
+
 ## 2026-12-30 — 4.6.4
 
 - Website admin can issue device-bound 64-byte Ed25519 licenses with a protected server-side signing key.

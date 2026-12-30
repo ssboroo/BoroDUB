@@ -246,7 +246,8 @@ impl Flat<'_> {
             }
             .check(line, cut)
         };
-        let chunks: Vec<Vec<usize>> = idxs.chunks(CHUNK).map(<[usize]>::to_vec).collect();
+        let width = match self.llm.local_context() { Some(n) if n <= 2048 => 2, Some(n) if n <= 4096 => 4, _ => CHUNK };
+        let chunks: Vec<Vec<usize>> = idxs.chunks(width).map(<[usize]>::to_vec).collect();
         crate::batch::drive(chunks, &mut ask, &check, &|i| i + 1, &mut |m: &Note| (log_cell.borrow_mut())(m))
     }
 }
