@@ -495,7 +495,7 @@
     "hybridMode": "Ухаалаг санах ойн горим",
     "hybridAuto": "Автомат — нөөцөд тохируулна",
     "hybridRainy": "RAINY LLM 4B (MN)",
-    "hybridMadlad": "MADLAD Mongolian INT8 (EN ↔ MN)",
+    "hybridMadlad": "MADLAD INT8 (Англи ↔ Монгол)",
     "hybridQuality": "Чанар — Gemma 12B",
     "hybridSpeed": "Хурд — Gemma E2B",
     "hybridHint": "Автомат горим Англи ↔ Монгол орчуулгад MADLAD INT8 (CPU), дуу оруулгад Higgs Q4 ашиглана. Эх хэлээ сонгоно. Бусад хэлэнд ерөнхий орчуулгын горим сонгоно.",

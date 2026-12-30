@@ -17,7 +17,7 @@ def translate_lines(model, source, target, lines):
     for index, text in enumerate(lines):
         if not text.strip():
             continue
-        tokens = ["<2" + target + ">"] + tok.encode(text, add_special_tokens=False).tokens + ["</s>"]
+        tokens = tok.encode("<2" + target + "> " + text.strip(), add_special_tokens=True).tokens
         if len(tokens) > 450:
             raise ValueError(f"Segment {index + 1}: split long text before translating")
         pending.append((index, tokens))

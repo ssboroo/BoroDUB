@@ -507,7 +507,7 @@
     "hybridMode": "Гибридный режим памяти",
     "hybridAuto": "Авто — по свободной памяти",
     "hybridRainy": "RAINY LLM 4B (MN)",
-    "hybridMadlad": "MADLAD Mongolian INT8 (EN ↔ MN)",
+    "hybridMadlad": "MADLAD INT8 (английский ↔ монгольский)",
     "hybridQuality": "Качество — Gemma 12B",
     "hybridSpeed": "Скорость — Gemma E2B",
     "hybridHint": "Авто: MADLAD INT8 на CPU для английского ↔ монгольского и Higgs Q4 для озвучки. Выберите исходный язык. Для других языков используйте обычный режим.",
