@@ -34,6 +34,9 @@ Copy-Item $binary "$target/RainyDUB.exe"
 Copy-Item frontend/dist "$target/frontend/dist" -Recurse
 Copy-Item fonts "$target/fonts" -Recurse
 Copy-Item LICENSE,README.md $target
+New-Item -ItemType Directory "$target/research" -Force | Out-Null
+Copy-Item research/voice_lab "$target/research/voice_lab" -Recurse
+Set-Content "$target/RESEARCH_ONLY.txt" "Noncommercial research only. Separate model installation required. Not a paid RainyDUB product."
 New-Item -ItemType File "$target/portable.flag" | Out-Null
 New-Item -ItemType File "$target/models/.empty" | Out-Null
 # Ship an isolated CPU-only translation runtime, without PyTorch or a system Python dependency.
@@ -55,7 +58,7 @@ if (!(Test-Path $iscc)) {
     Invoke-Checked choco @('install','innosetup','-y','--no-progress')
 }
 Invoke-Checked $iscc @('RainyDUB.iss')
-$setup = 'out/Installer/RainyDUB-Setup-x64.exe'
+$setup = 'out/Installer/RainyDUB-Research-Setup-x64.exe'
 if ($env:CI) {
 $testDir = Join-Path ([System.IO.Path]::GetTempPath()) 'RainyDUB-Smoke'
 $proc = Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="' + $testDir + '"')) -Wait -PassThru

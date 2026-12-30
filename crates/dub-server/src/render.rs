@@ -1224,7 +1224,7 @@ fn sent_params(engine: &TtsEngine, opts: &str, text: &str, lang: &str) -> Result
     Ok(match engine {
         TtsEngine::Higgs(_) => serde_json::Value::Object(higgs_options(opts, text, lang)?).to_string(),
         TtsEngine::Audio8(_) => serde_json::Value::Object(audio8_options(opts, text, lang)?).to_string(),
-        TtsEngine::Qwen(_) | TtsEngine::Drama(_) | TtsEngine::Supertonic(_) => opts.to_string(),
+        TtsEngine::Qwen(_) | TtsEngine::Drama(_) | TtsEngine::Supertonic(_) | TtsEngine::Research(_) => opts.to_string(),
     })
 }
 
@@ -1252,6 +1252,7 @@ fn load_tts(paths: &RenderPaths, lang: &str, progress: &Progress) -> Result<Arc<
 /// What the loaded voicing model was made of: the model and quant, the device's server build, the Drama memory limit,
 /// the language the voices of Qwen3-TTS and Supertonic speak. Another key loads it again.
 fn tts_key(paths: &RenderPaths, lang: &str) -> String {
+    if let Some(engine) = crate::research_voice::selected() { return format!("research:{engine}:{lang}:{}:{}",std::env::var("RAINYDUB_RESEARCH_ROOT").unwrap_or_default(),std::env::var("RAINYDUB_RESEARCH_DEVICE").unwrap_or_default()); }
     let mr = &paths.models_root;
     let build = crate::acpp::build_for(crate::models::server_choice(mr, "tts_backend")).map_or_else(|e| e, |b| format!("{b:?}"));
     if let Some(quant) = crate::models::qwen_quant(&paths.higgs_quant) {
@@ -1269,6 +1270,10 @@ fn tts_key(paths: &RenderPaths, lang: &str) -> String {
 
 /// Загрузить локальный TTS, выбранный в настройках, с сообщением в журнал.
 fn load_tts_engine(paths: &RenderPaths, lang: &str, progress: &Progress) -> Result<TtsEngine, String> {
+    if let Some(engine) = crate::research_voice::selected() {
+        emit(progress, "tts", &format!("Voice Lab: {engine} (noncommercial research)"));
+        return Ok(TtsEngine::Research(crate::research_voice::ResearchVoice::new(engine)?));
+    }
     if let Some(quant) = crate::models::qwen_quant(&paths.higgs_quant) {
         let build = crate::models::qwen_build(&paths.models_root)?;
         if !crate::models::qwen_library_installed(&paths.models_root, build)
@@ -1323,6 +1328,7 @@ pub enum TtsEngine {
     Qwen(QwenVoices),
     Supertonic(SupertonicVoices),
     Audio8(crate::audio8::Model),
+    Research(crate::research_voice::ResearchVoice),
 }
 
 impl TtsEngine {
@@ -1336,6 +1342,7 @@ impl TtsEngine {
             return Err(t!("render-supertonic-voice-other-engine", voice = ref_wav.to_string()));
         }
         match self {
+            TtsEngine::Research(e) => e.speak(text, lang, ref_wav, ref_text),
             TtsEngine::Qwen(voices) => voices.speak(text, ref_wav, ref_text, opts),
             TtsEngine::Supertonic(voices) => voices.speak(text, ref_wav, opts),
             TtsEngine::Higgs(e) => e.speak(&qwentts::stress_marks(text, false), lang, ref_wav, ref_text, opts),
@@ -1364,6 +1371,7 @@ impl TtsEngine {
             TtsEngine::Qwen(_) => "qwen",
             TtsEngine::Supertonic(_) => "supertonic",
             TtsEngine::Audio8(_) => "audio8",
+            TtsEngine::Research(_) => "research",
         }
     }
 
@@ -1380,7 +1388,8 @@ impl TtsEngine {
             TtsEngine::Drama(e) => e.cancel(),
             TtsEngine::Qwen(voices) => voices.cancel(),
             TtsEngine::Audio8(m) => m.cancel(),
-            TtsEngine::Supertonic(_) => {}
+            TtsEngine::Supertonic(_) => {},
+            TtsEngine::Research(e) => e.cancel()
         }
     }
 }
@@ -2204,6 +2213,8 @@ fn build_dub_pass(
             crate::models::openrouter_tts_voice(&paths.models_root)
         )
     }
+    } else if let Some(engine) = crate::research_voice::selected() {
+        format!("research:{engine}:{}:{}", std::env::var("RAINYDUB_RESEARCH_ROOT").unwrap_or_default(), std::env::var("RAINYDUB_RESEARCH_DEVICE").unwrap_or_default())
     } else if let Some(quant) = crate::models::qwen_quant(&paths.higgs_quant) {
         if qwen_stress(&paths.models_root, &proj.tgt_lang) {
             format!("qwen:{quant}+ru-stress{}", stress_tag(&paths.models_root, &proj.tgt_lang))

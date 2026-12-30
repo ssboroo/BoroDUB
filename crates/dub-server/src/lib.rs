@@ -49,6 +49,7 @@ mod localize;
 mod mcp;
 mod media;
 mod madlad;
+mod research_voice;
 mod models;
 mod ocr;
 mod openrouter;
@@ -1026,6 +1027,7 @@ fn ensure_job_components(
     // DUB_STUDIO_AUDIOCPP_SERVER is taken as it is.
     let tts = models::resolve_tts(models_root, &sel).1;
     let higgs_voice = voicing
+        && crate::research_voice::selected().is_none()
         && !models::cloud_tts_on(models_root)
         && tts != models::DRAMA_TTS
         && tts != models::SUPERTONIC_TTS

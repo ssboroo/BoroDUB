@@ -2504,6 +2504,13 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
             }
         }
     }
+    if crate::research_voice::selected().is_some() {
+        for c in &mut comps {
+            if ["higgs", "higgs-q6_k", "higgs-q4_k_m"].contains(&c.id.as_str()) {
+                c.requirement = Requirement::Optional;
+            }
+        }
+    }
     // Backend локальных стадий: в CPU-режиме (без NVIDIA) CUDA-компоненты не нужны — сепарация идёт
     // CPU-сборкой, тяжёлое в облаке. CPU-движок сепарации становится рекомендованным (преселект на
     // первом запуске), а CUDA-движок + CUDA-рантайм — необязательными (не тянем лишние гигабайты).
