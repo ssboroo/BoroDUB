@@ -1,0 +1,55 @@
+name: Voice Lab Demo installer
+on:
+  push:
+    branches: ['research/voice-lab']
+    paths: ['research/demo/**','.github/workflows/voice-lab-demo.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build-demo:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate PowerShell and fetch signed Python installer
+        shell: pwsh
+        run: |
+          foreach ($file in Get-ChildItem research/demo/*.ps1) {
+            $tokens=$null; $errors=$null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors)
+            if ($errors) { $errors | Format-List | Out-String | Write-Host; throw "PowerShell syntax error" }
+          }
+          $file='research/demo/python-3.12.10-amd64.exe'
+          Invoke-WebRequest 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' -OutFile $file
+          $sig=Get-AuthenticodeSignature $file
+          if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation'){throw "Python signature verification failed"}
+      - name: Compile Inno installer
+        shell: pwsh
+        run: |
+          $iscc="${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if(!(Test-Path $iscc)){choco install innosetup -y --no-progress}
+          & $iscc 'research/demo/VoiceLab.iss'
+          if($LASTEXITCODE -ne 0){throw "Inno failed"}
+          $exe='out/demo/RainyDUB-VoiceLab-Demo-Setup-x64.exe'
+          if(!(Test-Path $exe)){throw "Missing installer"}
+          (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()+"  RainyDUB-VoiceLab-Demo-Setup-x64.exe" | Set-Content out/demo/SHA256SUMS.txt -Encoding ascii
+      - name: Install smoke test
+        shell: pwsh
+        run: |
+          $dir=Join-Path $env:RUNNER_TEMP 'VoiceLabDemoSmoke'
+          $p=Start-Process out/demo/RainyDUB-VoiceLab-Demo-Setup-x64.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dir""" -Wait -PassThru
+          if($p.ExitCode -ne 0 -or !(Test-Path "$dir\VoiceLab.ps1") -or !(Test-Path "$dir\voice_lab\worker.py")){throw "Installation smoke test failed"}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RainyDUB-VoiceLab-Demo-Windows-x64
+          path: out/demo/*
+          if-no-files-found: error
+      - name: Publish distinct free research prerelease
+        if: github.ref == 'refs/heads/research/voice-lab'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create voice-lab-demo-v0.1.0 out/demo/RainyDUB-VoiceLab-Demo-Setup-x64.exe out/demo/SHA256SUMS.txt --target "$env:GITHUB_SHA" --prerelease --title "RainyDUB Voice Lab Demo 0.1.0 (Noncommercial)" --notes "Free research-only standalone Mongolian text-to-speech demo, not the paid video editor. Kitten, OmniVoice, OronTTS, VITS and MMS adapters included; model weights and dependencies downloaded on first use. CPU default; CUDA optional. Use only authorized references and comply with upstream model licenses."
+          if($LASTEXITCODE -ne 0){throw "Demo release publishing failed"}

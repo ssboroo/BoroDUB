@@ -1,0 +1,3 @@
+RainyDUB Voice Lab Demo - FREE NONCOMMERCIAL RESEARCH ONLY
+
+No commercial usage or redistribution of restricted models. Individual upstream model licenses apply; see the downloaded README files. Use only voices that you have permission to use. This separate experimental tool does not include a commercial license or the full video editor. Model files and dependencies are downloaded separately on first use. No network connection is required for synthesis after preparation where the selected runtime supports offline inference.

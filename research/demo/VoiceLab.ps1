@@ -1,0 +1,100 @@
+﻿$ErrorActionPreference='Stop'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+[Windows.Forms.Application]::EnableVisualStyles()
+$root=Join-Path $env:LOCALAPPDATA 'RainyDUBVoiceLabDemo\data'
+New-Item -ItemType Directory -Force $root | Out-Null
+$f=New-Object Windows.Forms.Form
+$f.Text='RainyDUB Voice Lab — үнэгүй туршилт'
+$f.Size=New-Object Drawing.Size(760,720)
+$f.MinimumSize=$f.Size
+$f.StartPosition='CenterScreen'
+$f.Font=New-Object Drawing.Font('Segoe UI',10)
+$f.BackColor=[Drawing.Color]::White
+function Add-Control($type,$text,$x,$y,$w,$h){
+ $c=New-Object "Windows.Forms.$type"
+ $c.Text=$text;$c.SetBounds($x,$y,$w,$h);$f.Controls.Add($c);return $c
+}
+$title=Add-Control Label 'Монгол хоолойн туршилтын лаборатори' 24 12 700 38
+$title.Font=New-Object Drawing.Font('Segoe UI',19,[Drawing.FontStyle]::Bold)
+$null=Add-Control Label 'Загвар сонгоно уу (анх удаа интернэтээр татна)' 24 62 700 22
+$engine=Add-Control ComboBox '' 24 90 415 32
+$engine.DropDownStyle='DropDownList'
+$engine.Items.AddRange(@('Kitten Mongolian (CPU)','OmniVoice','OronTTS','Mongolian VITS','Meta MMS Mongolian'))
+$engine.SelectedIndex=0
+$device=Add-Control ComboBox '' 459 90 240 32
+$device.DropDownStyle='DropDownList';$device.Items.AddRange(@('CPU','CUDA'));$device.SelectedIndex=0
+$null=Add-Control Label 'Монгол бичвэр' 24 130 700 22
+$body=Add-Control TextBox 'Сайн байна уу. Өнөөдөр тантай уулзсандаа баяртай байна.' 24 155 675 100
+$body.Multiline=$true;$body.ScrollBars='Vertical'
+$null=Add-Control Label 'Зөвшөөрөлтэй жишээ WAV (Kitten, OmniVoice)' 24 264 675 24
+$ref=Add-Control TextBox '' 24 290 540 30
+$browse=Add-Control Button 'Сонгох' 575 289 124 32
+$browse.Add_Click({$d=New-Object Windows.Forms.OpenFileDialog;$d.Filter='WAV (*.wav)|*.wav';if($d.ShowDialog() -eq 'OK'){$ref.Text=$d.FileName};$d.Dispose()})
+$null=Add-Control Label 'Жишээ ярианы бичвэр (OmniVoice)' 24 329 675 24
+$rt=Add-Control TextBox '' 24 355 675 30
+$null=Add-Control Label 'Хоолой: Oron = female / male, VITS = 0–77' 24 391 675 24
+$speaker=Add-Control TextBox '' 24 418 220 28
+$agree=Add-Control CheckBox 'Зөвхөн арилжааны бус туршилтад, зөвшөөрөлтэй хоолой ашиглана.' 24 453 700 35
+$prep=Add-Control Button '1. Загвар бэлдэх' 24 495 205 38
+$gen=Add-Control Button '2. Дуу үүсгэх' 240 495 205 38
+$play=Add-Control Button 'WAV нээх' 456 495 120 38
+$folder=Add-Control Button 'Файлууд' 585 495 114 38
+$status=Add-Control Label 'Бэлэн. CPU горимыг санал болгож байна.' 24 545 675 25
+$log=Add-Control TextBox '' 24 574 675 83
+$log.Multiline=$true;$log.ReadOnly=$true;$log.ScrollBars='Vertical'
+$script:proc=$null;$script:lastWav=$null;$script:kind=''
+function Key { return @('kitten','omnivoice','oron','vits','mms')[$engine.SelectedIndex] }
+function Device { if((Key) -eq 'kitten'){return 'cpu'};return $device.Text.ToLowerInvariant() }
+function Quote([string]$s){return '"'+$s.Replace('"','\"')+'"'}
+function Start-Task($exe,[string[]]$args,$kind){
+ $script:kind=$kind;$script:stdout=Join-Path $root 'stdout.log';$script:stderr=Join-Path $root 'stderr.log'
+ $script:proc=Start-Process -FilePath $exe -ArgumentList ($args -join ' ') -RedirectStandardOutput $script:stdout -RedirectStandardError $script:stderr -WindowStyle Hidden -PassThru
+ $prep.Enabled=$false;$gen.Enabled=$false;$engine.Enabled=$false;$device.Enabled=$false;$status.Text='Ажиллаж байна…'
+}
+function Read-Log($path){if(!(Test-Path $path)){return ''};try{return [IO.File]::ReadAllText($path)}catch{return ''}}
+$timer=New-Object Windows.Forms.Timer;$timer.Interval=1000
+$timer.Add_Tick({
+ if($null -eq $script:proc){return}
+ $s=(Read-Log $script:stdout)+"`r`n"+(Read-Log $script:stderr)
+ if($s.Length -gt 3000){$s=$s.Substring($s.Length-3000)}
+ $log.Text=$s;$log.SelectionStart=$log.TextLength;$log.ScrollToCaret()
+ if($script:proc.HasExited){
+  $code=$script:proc.ExitCode;$script:proc=$null;$prep.Enabled=$true;$gen.Enabled=$true;$engine.Enabled=$true;$device.Enabled=$true
+  if($code -eq 0){$status.Text='Амжилттай.';if($script:kind -eq 'gen' -and (Test-Path $script:lastWav)){$play.Enabled=$true}}
+  else{$status.Text="Алдаа ($code). Доорх бүртгэлийг шалгана уу."}
+ }
+})
+$timer.Start()
+$play.Enabled=$false
+$prep.Add_Click({
+ try{
+ if(!$agree.Checked){throw 'Арилжааны бус нөхцөлийг зөвшөөрнө үү.'}
+ $k=Key;$d=Device
+ $env:PYTHONUTF8='1'
+ Start-Task 'powershell.exe' @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Quote "$PSScriptRoot\PrepareDemo.ps1"),'-Root',(Quote $root),'-Engine',$k,'-Device',$d) 'prep'
+ }catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message)|Out-Null}
+})
+$gen.Add_Click({
+ try{
+ if(!$agree.Checked){throw 'Арилжааны бус нөхцөлийг зөвшөөрнө үү.'}
+ $k=Key;$d=Device
+ if(!(Test-Path (Join-Path $root "$k-$d.ready"))){throw 'Эхлээд загвараа бэлдэнэ үү.'}
+ if([string]::IsNullOrWhiteSpace($body.Text)){throw 'Бичвэрээ оруулна уу.'}
+ if($k -in @('kitten','omnivoice') -and !(Test-Path $ref.Text -PathType Leaf)){throw 'Жишээ WAV файлаa сонгоно уу.'}
+ if($k -eq 'omnivoice' -and [string]::IsNullOrWhiteSpace($rt.Text)){throw 'Жишээ ярианы бичвэрээ оруулна уу.'}
+ $inp=Join-Path $root 'input.json'
+ $json=@{research_only=$true;consented_reference=$true;text=$body.Text;ref=$ref.Text;ref_text=$rt.Text}|ConvertTo-Json -Compress
+ [IO.File]::WriteAllText($inp,$json,(New-Object Text.UTF8Encoding($false)))
+ $script:lastWav=Join-Path $root ("voice-"+(Get-Date -Format 'yyyyMMdd-HHmmss')+".wav")
+ $py=Join-Path $root "venv-$k\Scripts\python.exe"
+ $env:PYTHONUTF8='1'
+ $a=@((Quote (Join-Path $root 'worker.py')),'--engine',$k,'--model',(Quote (Join-Path $root $k)),'--frontend',(Quote (Join-Path $root 'kitten-frontend\code')),'--device',$d,'--input',(Quote $inp),'--output',(Quote $script:lastWav))
+ if($speaker.Text.Trim()){$a+=@('--speaker',(Quote $speaker.Text.Trim()))}
+ Start-Task $py $a 'gen'
+ }catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message)|Out-Null}
+})
+$play.Add_Click({if($script:lastWav -and (Test-Path $script:lastWav)){Invoke-Item $script:lastWav}})
+$folder.Add_Click({Invoke-Item $root})
+$f.Add_FormClosing({param($sender,$e) if($script:proc -and !$script:proc.HasExited){$e.Cancel=$true;[Windows.Forms.MessageBox]::Show('Ажил дуусахыг хүлээнэ үү.')|Out-Null}})
+[void]$f.ShowDialog()

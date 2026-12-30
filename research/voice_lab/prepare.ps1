@@ -22,9 +22,9 @@ if ($Engine -eq 'kitten') {
  Checked $py @('-m','pip','install','torch==2.8.0','torchaudio==2.8.0','--index-url',$index)
  switch ($Engine) {
   'omnivoice' { Checked $py @('-m','pip','install','omnivoice==0.2.1','soundfile') }
-  'oron' { Checked $py @('-m','pip','install','f5-tts==1.2.1','soundfile','git+https://github.com/btseee/oron-tts.git@494c3940518cf2246fec5833b45da1a78acd7f03') }
-  'vits' { Checked $py @('-m','pip','install','coqui-tts==0.29.0','soundfile','git+https://github.com/btseee/oron-tts.git@494c3940518cf2246fec5833b45da1a78acd7f03') }
-  'mms' { Checked $py @('-m','pip','install','transformers==4.57.6','soundfile','git+https://github.com/btseee/oron-tts.git@494c3940518cf2246fec5833b45da1a78acd7f03') }
+  'oron' { Checked $py @('-m','pip','install','f5-tts==1.2.1','soundfile','https://github.com/btseee/oron-tts/archive/494c3940518cf2246fec5833b45da1a78acd7f03.zip') }
+  'vits' { Checked $py @('-m','pip','install','coqui-tts==0.29.0','soundfile','https://github.com/btseee/oron-tts/archive/494c3940518cf2246fec5833b45da1a78acd7f03.zip') }
+  'mms' { Checked $py @('-m','pip','install','transformers==4.57.6','soundfile','https://github.com/btseee/oron-tts/archive/494c3940518cf2246fec5833b45da1a78acd7f03.zip') }
  }
 }
 Checked $py @("$PSScriptRoot/prepare.py",'--engine',$Engine,'--root',$Root,'--noncommercial')
