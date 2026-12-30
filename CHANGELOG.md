@@ -1,3 +1,9 @@
+## 2026-12-30 — 4.6.4
+
+- Website admin can issue device-bound 64-byte Ed25519 licenses with a protected server-side signing key.
+- Desktop accepts newly issued licenses and retains existing legacy key support.
+- Activation now opens dub.rainy.studio and presents the device hash for manual authorized issuance.
+
 ## 2026-12-30 — 4.6.3
 
 ### Changed
