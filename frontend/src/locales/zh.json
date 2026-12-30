@@ -460,7 +460,7 @@
     "hybridAuto": "智能自动 — 根据可用内存调整",
     "hybridQuality": "质量 — Gemma 12B",
     "hybridSpeed": "速度 — Gemma E2B",
-    "hybridHint": "自动模式结合 GPU、CPU 和 RAM，内存不足时切换到轻量模型。",
+    "hybridHint": "自动模式使用 RAINY LLM 4B 翻译文本，并使用 Higgs Q4 配音。跳过视觉分析；旧模型为可选项。",
     "translate": "翻译",
     "translateHint": "配音和字幕文本",
     "vision": "画面分析（视觉）",

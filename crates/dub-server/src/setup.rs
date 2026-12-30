@@ -2491,6 +2491,20 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
         fit_to_vram(&mut comps, crate::hw::total_vram());
     }
     installed_variant_covers_group(&mut comps);
+    // Nano requires its own selected weights even if a previous installation still has a large Higgs variant.
+    let sel = crate::models::load_selection(&mroot);
+    if matches!(crate::models::mt_mode(&sel), "auto" | "rainy") {
+        for c in &mut comps {
+            if !cloud_llm && c.id == "rainy-llm" {
+                c.requirement = Requirement::Required;
+                // The hybrid engine can use RAM/CPU if the GPU is small.
+                c.fits_vram = None;
+            }
+            if !cloud_tts && c.id == "higgs-q4_k_m" && crate::models::resolve_tts(&mroot, &sel).1 == "q4_k_m" {
+                c.requirement = Requirement::Required;
+            }
+        }
+    }
     // ready = всё СКАЧИВАЕМОЕ/бандл-обязательное на месте. External (драйвер NVIDIA) НЕ гейтит: без NVIDIA
     // приложение работает на CPU/в облаке, а старый драйвер — предупреждение на экране, а не запертый вход.
     let ready = comps

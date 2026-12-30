@@ -468,7 +468,7 @@
     "hybridAuto": "Auto — selon la mémoire disponible",
     "hybridQuality": "Qualité — Gemma 12B",
     "hybridSpeed": "Vitesse — Gemma E2B",
-    "hybridHint": "Le mode automatique combine GPU, CPU et RAM, et utilise le modèle compact si la mémoire manque.",
+    "hybridHint": "Le mode auto utilise RAINY LLM 4B pour le texte et Higgs Q4 pour la voix. L’analyse visuelle est ignorée ; les anciens modèles sont facultatifs.",
     "translate": "Traduction",
     "translateHint": "texte du doublage et des sous-titres",
     "vision": "Analyse des images (vision)",
