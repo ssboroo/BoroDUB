@@ -240,7 +240,6 @@ impl LlamaServer {
             .arg("--flash-attn")
             .arg("on")
             // один запрос за раз (пайплайн последовательный) — не раздуваем KV-кэш параллельными слотами.
-            .arg("--mmap")
             .arg("--parallel")
             .arg("1")
             // ОБЯЗАТЕЛЬНО: Jinja-движок шаблонов. Без него llama-server игнорирует chat_template_kwargs
@@ -263,7 +262,15 @@ impl LlamaServer {
             let tight_host = opts.memory.available_ram_mib > 0 && opts.memory.available_ram_mib <= 4096;
             // Reserve device headroom without pre-assigning a guessed layer count.
             let margin = if vision { 1536 } else if tight_host { 768 } else { 1024 };
-            cmd.arg("--fit").arg("on").arg("--fit-target").arg(margin.to_string());
+            // mmap is the bundled runtime default. Different builds expose different fit flags;
+            // do not let optional tuning prevent an otherwise valid model from starting.
+            let mut help_cmd = Command::new(&opts.bin);
+            help_cmd.arg("--help");
+            let supports_margin = dub_core::proc::output(&mut help_cmd).ok().is_some_and(|out| {
+                let help = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+                help.contains("--fit-target")
+            });
+            if supports_margin { cmd.arg("--fit-target").arg(margin.to_string()); }
         }
         // Лимит батча prefill против OOM «prefill graph» на слабой RAM. Приоритет: настройка UI
         // (opts.ubatch) -> env DUB_STUDIO_LLAMA_UBATCH -> дефолт llama (не передаём флаг).
