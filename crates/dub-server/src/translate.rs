@@ -73,15 +73,17 @@ const UNTRANSLATED_FAIL_SHARE: f64 = 0.5;
 /// ту же задачу, как модели кастинга, — иначе перевод падает уже после распознавания всего ролика.
 fn ensure_local_gemma(paths: &AnalyzePaths, progress: &Progress) -> Result<(std::path::PathBuf, std::path::PathBuf), String> {
     let mroot = &paths.models_root;
-    let resolved = crate::models::resolve_mt(mroot, &crate::models::load_selection(mroot));
-    if crate::models::llm_backend(mroot, "llm") != crate::models::LlmBackend::Local
-        || (resolved.0.is_file() && paths.llama_bin.is_file())
-    {
+    let selection = crate::models::load_selection(mroot);
+    let component = crate::models::preferred_mt_component(&selection);
+    let resolved = crate::models::resolve_mt(mroot, &selection);
+    if crate::models::llm_backend(mroot, "llm") != crate::models::LlmBackend::Local {
         return Ok(resolved);
     }
-    let selection = crate::models::load_selection(mroot);
-    let quant = selection.get("mt").and_then(Value::as_str).map(str::trim).filter(|q| !q.is_empty()).unwrap_or("q4_0");
-    let mut need = vec![if quant == "q4_0" { "gemma".to_string() } else { format!("gemma-{quant}") }];
+    let compact_ready = component != "gemma-e2b" || crate::models::compact_mt_installed(mroot);
+    if compact_ready && resolved.0.is_file() && paths.llama_bin.is_file() {
+        return Ok(resolved);
+    }
+    let mut need = vec![component];
     if !paths.llama_bin.is_file() {
         need.push("llama".to_string());
     }

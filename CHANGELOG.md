@@ -1,3 +1,8 @@
+## 2026-12-31 — 4.6.6
+
+- Low-memory computers automatically download and use the official compact Gemma-4 E2B QAT model with its matching vision projector, instead of requiring the 12B model. Downloads use the existing verified resumable downloader.
+- Release ASR, diarization, and TTS model allocations before the LLM starts. Retry CUDA weight allocation failures by reducing GPU layers down to 4, 2, 1, or CPU when RAM permits. Preserve saved project stages and licenses.
+
 ## 2026-12-30 — 4.6.5
 
 - Recover from Gemma host-memory/KV allocation failures with 3072/2048-token text contexts, reduced prefill batches and Q8 KV cache retries; retain f16 fallback for incompatible builds.

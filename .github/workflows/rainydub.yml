@@ -25,3 +25,54 @@ jobs:
           path: out/RainyDUB/
           if-no-files-found: error
           include-hidden-files: true
+  real-translation-smoke:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Download pinned CPU runtime and compact model
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location $env:RUNNER_TEMP
+          curl.exe -fL --retry 3 -o llama.zip "https://github.com/ggml-org/llama.cpp/releases/download/b12248/llama-b12248-bin-win-cpu-x64.zip"
+          if ($LASTEXITCODE -ne 0) { throw 'Runtime download failed' }
+          if ((Get-FileHash llama.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb306bfd390f8782c0acaba490505d12f07392791b48f1dd039387a5bacf1181') { throw 'Runtime checksum mismatch' }
+          Expand-Archive llama.zip -DestinationPath llama
+          curl.exe -fL --retry 3 -o gemma-e2b.gguf "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf"
+          if ($LASTEXITCODE -ne 0) { throw 'Model download failed' }
+          if ((Get-Item gemma-e2b.gguf).Length -ne 3349516256) { throw 'Model file size mismatch' }
+          if ((Get-FileHash gemma-e2b.gguf -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634') { throw 'Model checksum mismatch' }
+      - name: Generate a real Mongolian translation on CPU
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location $env:RUNNER_TEMP
+          $exe = Get-ChildItem llama -Recurse -Filter llama-server.exe | Select-Object -First 1
+          if (!$exe) { throw 'llama-server.exe missing' }
+          $model = (Resolve-Path gemma-e2b.gguf).Path
+          $proc = Start-Process -FilePath $exe.FullName -ArgumentList @('-m', ('"' + $model + '"'), '-ngl', '0', '-c', '3072', '-ub', '64', '-b', '128', '--flash-attn', 'on', '--parallel', '1', '--jinja', '--host', '127.0.0.1', '--port', '19091') -PassThru -RedirectStandardOutput llama-stdout.log -RedirectStandardError llama-stderr.log
+          try {
+            $ready = $false
+            for ($i=0; $i -lt 180; $i++) {
+              if ($proc.HasExited) { throw "LLM exited with code $($proc.ExitCode)" }
+              try {
+                $health = Invoke-RestMethod -Uri 'http://127.0.0.1:19091/health' -TimeoutSec 3
+                if ($health.status -eq 'ok') { $ready = $true; break }
+              } catch {}
+              Start-Sleep -Seconds 2
+            }
+            if (!$ready) { throw 'Model did not become ready' }
+            $body = @{
+              messages = @(@{role='system'; content='Translate into natural Mongolian, using Cyrillic script. Output only the translation.'}, @{role='user'; content='Hello, how are you today?'})
+              max_tokens = 128
+              temperature = 0
+              chat_template_kwargs = @{enable_thinking=$false}
+            } | ConvertTo-Json -Depth 8
+            $reply = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:19091/v1/chat/completions' -Body $body -ContentType 'application/json' -TimeoutSec 300
+            $result = [string]$reply.choices[0].message.content
+            if ([string]::IsNullOrWhiteSpace($result) -or $result -notmatch '[\u0400-\u04FF]') { throw 'No Cyrillic translation was produced' }
+            Write-Host "Real translation smoke passed: $result"
+          } finally {
+            if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force }
+            Get-Content llama-stderr.log -Tail 35
+          }

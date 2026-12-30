@@ -5,6 +5,7 @@ pub struct MemoryInfo {
     pub available_ram_mib: u64,
     pub total_vram_mib: u64,
     pub free_vram_mib: u64,
+    pub model_mib: u64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,7 +32,8 @@ impl MemoryInfo {
 
     fn cpu_retry_allowed(self, vision: bool) -> bool {
         // CPU placement also needs room for the mapped 12B weights, KV cache and working buffers.
-        self.total_ram_mib == 0 || self.available_ram_mib >= (if vision { 9216 } else { 8192 })
+        let need = if self.model_mib > 0 { self.model_mib + if vision { 2560 } else { 1536 } } else if vision { 9216 } else { 8192 };
+        self.total_ram_mib == 0 || self.available_ram_mib >= need
     }
 }
 
@@ -44,7 +46,9 @@ impl LaunchSettings {
         self.ctx = self.ctx.min(if tight_ram { if vision { 6144 } else { 4096 } } else { 8192 });
         self.ubatch = cap(self.ubatch, if vision { 1024 } else if tight_ram { 128 } else { 256 });
         self.batch = cap(self.batch, if vision { 1024 } else if tight_ram { 256 } else { 512 });
-        if self.layers != 0 && memory.total_vram_mib > 0 && memory.free_vram_mib <= 8192 {
+        // A compact model that fits with headroom can use llama.cpp's automatic placement.
+        let compact_fits = memory.model_mib > 0 && memory.model_mib <= 4096 && memory.free_vram_mib >= memory.model_mib + if vision { 2304 } else { 1792 };
+        if self.layers != 0 && !compact_fits && memory.total_vram_mib > 0 && memory.free_vram_mib <= 8192 {
             // A conservative upper bound, not a claim about exact llama.cpp tensor allocations.
             // Keep room for the KV cache, compute buffers, the projector and Windows display.
             let reserve = if vision { 2304 } else { 1792 };
@@ -52,6 +56,16 @@ impl LaunchSettings {
             self.layers = if self.layers < 0 { ceiling } else { self.layers.min(ceiling) };
         }
         self
+    }
+
+    fn fewer_layers(self, memory: MemoryInfo, vision: bool) -> Option<i32> {
+        if self.layers < 0 || self.layers > 16 { Some(16) }
+        else if self.layers > 8 { Some(8) }
+        else if self.layers > 4 { Some(4) }
+        else if self.layers > 2 { Some(2) }
+        else if self.layers > 1 { Some(1) }
+        else if self.layers == 1 && memory.cpu_retry_allowed(vision) { Some(0) }
+        else { None }
     }
 
     /// An allocation failure is retried with strictly smaller settings, never on unrelated errors.
@@ -80,6 +94,14 @@ impl LaunchSettings {
             return None;
         }
         let mut next = self;
+        // A model-weight allocation occurs before context/KV allocation: reducing context
+        // cannot fix it. Reduce layers immediately instead of repeating an identical load.
+        if gpu_oom && (log.contains("llama_model_load") || log.contains("unable to allocate cuda0 buffer")) {
+            if let Some(layers) = self.fewer_layers(memory, vision) {
+                return Some(Self { layers, ..self });
+            }
+            return None;
+        }
         // SWA cache has a floor independent of the full context. Reduce prefill and,
         // on memory-related startup failures, also try an 8-bit K/V cache.
         let (ctx, ub, batch) = if vision {
@@ -104,10 +126,7 @@ impl LaunchSettings {
         if host_oom || !gpu_oom || self.layers == 0 {
             return None;
         }
-        next.layers = if self.layers < 0 || self.layers > 16 { 16 }
-            else if self.layers > 8 { 8 }
-            else if memory.cpu_retry_allowed(vision) { 0 }
-            else { return None; };
+        next.layers = self.fewer_layers(memory, vision)?;
         Some(next)
     }
 }
@@ -121,7 +140,7 @@ mod tests {
         LaunchSettings { layers: -1, ctx: 12288, ubatch: None, batch: None, cache: CacheMode::F16 }
     }
     fn laptop(available: u64) -> MemoryInfo {
-        MemoryInfo { total_ram_mib: 16087, available_ram_mib: available, total_vram_mib: 8187, free_vram_mib: 7068 }
+        MemoryInfo { total_ram_mib: 16087, available_ram_mib: available, total_vram_mib: 8187, free_vram_mib: 7068, model_mib: 6653 }
     }
     #[test]
     fn constrained_laptop_starts_conservatively() {
@@ -151,7 +170,7 @@ mod tests {
     }
     #[test]
     fn capable_machine_and_manual_lower_settings_are_preserved() {
-        let m = MemoryInfo { total_ram_mib: 65536, available_ram_mib: 48000, total_vram_mib: 24576, free_vram_mib: 23000 };
+        let m = MemoryInfo { total_ram_mib: 65536, available_ram_mib: 48000, total_vram_mib: 24576, free_vram_mib: 23000, model_mib: 6653 };
         assert_eq!(defaults().adaptive(m, false), defaults());
         let manual = LaunchSettings { layers: 0, ctx: 2048, ubatch: Some(64), batch: Some(128), cache: CacheMode::F16 };
         assert_eq!(manual.adaptive(laptop(2300), false), manual);
@@ -171,13 +190,39 @@ mod tests {
                     if vision { assert_eq!(next.ubatch, Some(1024)); }
                     assert!(next.ctx <= current.ctx);
                     seen.push(next);
-                    assert!(seen.len() <= 9);
+                    assert!(seen.len() <= 12);
                     current = next;
                 }
-                assert_eq!(current.layers, if available == 804 { 8 } else { 0 });
+                assert_eq!(current.layers, if available == 804 { 1 } else { 0 });
             }
         }
     }
+    #[test]
+    fn exact_weight_oom_reduces_layers_without_repeating_context() {
+        let mut mem = laptop(1000);
+        let failed = LaunchSettings { layers: 8, ctx: 2048, ubatch: Some(32), batch: Some(64), cache: CacheMode::Q8 };
+        let error = "cudaMalloc failed: out of memory | failed to allocate CUDA0 buffer of size 1728658816 | llama_model_load: error loading model: unable to allocate CUDA0 buffer";
+        let four = failed.next(mem, false, error).unwrap();
+        assert_eq!(four, LaunchSettings { layers: 4, ..failed });
+        let two = four.next(mem, false, error).unwrap();
+        let one = two.next(mem, false, error).unwrap();
+        assert_eq!(one.layers, 1);
+        assert_eq!(one.next(mem, false, error), None);
+        mem.model_mib = 3195;
+        mem.available_ram_mib = 5500;
+        assert_eq!(one.next(mem, false, error).unwrap().layers, 0);
+    }
+
+    #[test]
+    fn compact_model_prefers_auto_gpu_placement_when_it_fits() {
+        let mut mem = laptop(2388);
+        mem.model_mib = 3195;
+        assert_eq!(defaults().adaptive(mem, false).layers, -1);
+        assert_eq!(defaults().adaptive(mem, true).layers, -1);
+        mem.free_vram_mib = 1800;
+        assert!(defaults().adaptive(mem, false).layers <= 1);
+    }
+
     #[test]
     fn unrelated_errors_are_not_retried() {
         for msg in ["bad GGUF", "failed to load model", "address in use"] {

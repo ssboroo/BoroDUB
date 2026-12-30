@@ -12,7 +12,7 @@ export function localPlan(status: Pick<SetupStatus, "components" | "gpu">, vram:
     ...models.slice(0,level+1).reverse(), ...models.slice(level+1)
   ];
   const voice = choose(ranked(voices, light ? 0 : vram < 15 ? 1 : 2));
-  const mt = choose(ranked(translation, light ? 0 : vram < 15 ? 1 : vram < 22 ? 2 : 3));
+  const mt = choose(light ? ["gemma-e2b", ...translation] : [...ranked(translation, vram < 15 ? 1 : vram < 22 ? 2 : 3), "gemma-e2b"]);
   const recognition = choose(["crisperwhisper-turbo","parakeet","parakeet-ultra"]);
   return {
     engines: [voice,mt,recognition],

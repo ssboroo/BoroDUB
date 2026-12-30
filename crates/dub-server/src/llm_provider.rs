@@ -73,17 +73,26 @@ fn start_gemma(o: &LlmOpen, with_mmproj: bool) -> Result<LlmProvider, String> {
     if !o.llama_bin.is_file() {
         return Err(t!("llm-llama-server-missing", path = o.llama_bin.display().to_string()));
     }
-    if !o.mt_model.is_file() {
-        return Err(t!("llm-gemma-missing", path = o.mt_model.display().to_string()));
+    let selection = crate::models::load_selection(o.models_root);
+    let compact = crate::models::preferred_mt_component(&selection) == "gemma-e2b"
+        && crate::models::compact_mt_installed(o.models_root);
+    let compact_paths = crate::models::compact_mt_paths(o.models_root);
+    let model = if compact { compact_paths.0.as_path() } else { o.mt_model };
+    let projector = if compact { compact_paths.1.as_path() } else { o.mmproj };
+    if !model.is_file() {
+        return Err(t!("llm-gemma-missing", path = model.display().to_string()));
     }
-    if with_mmproj && !o.mmproj.is_file() {
-        return Err(t!("llm-mmproj-missing", path = o.mmproj.display().to_string()));
+    if with_mmproj && !projector.is_file() {
+        return Err(t!("llm-mmproj-missing", path = projector.display().to_string()));
     }
-    let mut opts = ServerOpts::new(o.llama_bin, o.mt_model)
+    let mut opts = ServerOpts::new(o.llama_bin, model)
         .with_ubatch(crate::models::sel_num(o.models_root, "llama_ubatch").map(|f| f as u32))
         .with_log_file(llama_log_path(o.models_root));
     if with_mmproj {
-        opts = opts.with_mmproj(o.mmproj);
+        opts = opts.with_mmproj(projector);
+    }
+    if compact {
+        opts.ctx_size = if with_mmproj { 4096 } else { 3072 };
     }
     // the processor's build has no card to put layers on
     if crate::setup::llama_build() == crate::acpp::Build::Cpu {
@@ -91,12 +100,17 @@ fn start_gemma(o: &LlmOpen, with_mmproj: bool) -> Result<LlmProvider, String> {
     }
     // Gemma does not share the card with the voicing model the process keeps
     crate::tts_host::unload();
+    // Recognition and diarization servers are long-lived. Release their models before
+    // reading available memory; the completed audio/recognition stages remain on disk.
+    crate::acpp::unload(&[crate::acpp::PARAKEET, crate::acpp::NEMOTRON, crate::acpp::DIAR,
+        crate::acpp::CRISPERWHISPER, crate::acpp::HIGGS, crate::acpp::SUPERTONIC, crate::acpp::AUDIO8]);
     let hw = crate::hw::snapshot();
     opts = opts.with_memory(MemoryInfo {
         total_ram_mib: crate::hw::total_ram() >> 20,
         available_ram_mib: crate::hw::available_ram() >> 20,
         total_vram_mib: crate::hw::total_vram() >> 20,
         free_vram_mib: hw.free_vram >> 20,
+        model_mib: std::fs::metadata(model).map(|m| (m.len() + (1 << 20) - 1) >> 20).unwrap_or(0),
     });
     let server = LlamaServer::start(&opts).map_err(|e| e.localize())?;
     let client = ChatClient::new(server.base_url()).map_err(|e| t!("llm-chat-client", error = e.localize()))?

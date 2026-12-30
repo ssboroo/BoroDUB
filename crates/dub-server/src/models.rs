@@ -137,6 +137,7 @@ pub fn component_selection(id: &str) -> Vec<(&'static str, String)> {
         "parakeet-ultra" => vec![("asr_engine", "parakeet".into()), ("asr", "ultra-int8".into())],
         "crisperwhisper-turbo" => vec![("asr_engine", "whisper".into())],
         "gemma" => vec![("mt", "q4_0".into())],
+        "gemma-e2b" => vec![("mt", "e2b".into())],
         "gemma-q5_0" => vec![("mt", "q5_0".into())],
         "gemma-q6_k" => vec![("mt", "q6_k".into())],
         "gemma-q8_0" => vec![("mt", "q8_0".into())],
@@ -1075,6 +1076,35 @@ pub fn resolve_sep(mroot: &Path, sel: &Value) -> PathBuf {
     f("Q8_0")
 }
 
+/// Pick the compact Gemma on a low-memory device; the legacy 12B download is
+/// still available on better-equipped systems. Never switch to a cloud provider.
+pub fn prefer_compact_mt(total_ram: u64, total_vram: u64) -> bool {
+    (total_ram > 0 && total_ram <= 17 * (1u64 << 30))
+        || (total_vram > 0 && total_vram <= 8704 * (1u64 << 20))
+}
+
+pub fn preferred_mt_component(sel: &Value) -> String {
+    let selected = sel.get("mt").and_then(Value::as_str).unwrap_or("q4_0");
+    if selected == "e2b" || prefer_compact_mt(crate::hw::total_ram(), crate::hw::total_vram()) {
+        "gemma-e2b".into()
+    } else if selected == "q4_0" || selected.is_empty() {
+        "gemma".into()
+    } else {
+        format!("gemma-{selected}")
+    }
+}
+
+pub fn compact_mt_paths(mroot: &Path) -> (PathBuf, PathBuf) {
+    let dir = mroot.join("mt-e2b");
+    (dir.join("gemma-4-E2B_q4_0-it.gguf"), dir.join("gemma-4-E2B-it-mmproj.gguf"))
+}
+
+pub fn compact_mt_installed(mroot: &Path) -> bool {
+    let (model, projector) = compact_mt_paths(mroot);
+    [(model, 3_349_516_256u64), (projector, 986_833_664u64)].iter()
+        .all(|(path, size)| std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.len() == *size))
+}
+
 /// Gemma MT + vision: папки mt-q8_0/mt-q6_k/mt-q5_0 + mt (q4_0-дефолт). Возврат (модель, mmproj).
 /// Каталог годится, только если есть И модель, И mmproj (полускачанный игнорируется). Имя файла не
 /// важно — берём любой .gguf (mmproj по подстроке). Env-root уже учтён в mroot.
@@ -1105,7 +1135,13 @@ pub fn resolve_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
             _ => None,
         }
     };
-    if let Some(q) = pick(sel, "mt") {
+    if pick(sel, "mt") == Some("e2b") && compact_mt_installed(mroot) {
+        return compact_mt_paths(mroot);
+    }
+    if prefer_compact_mt(crate::hw::total_ram(), crate::hw::total_vram()) && compact_mt_installed(mroot) {
+        return compact_mt_paths(mroot);
+    }
+    if let Some(q) = pick(sel, "mt").filter(|q| *q != "e2b") {
         if let Some(r) = try_dir(q) {
             return r;
         }
@@ -1115,10 +1151,33 @@ pub fn resolve_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
             return r;
         }
     }
+    if compact_mt_installed(mroot) { return compact_mt_paths(mroot); }
     (
         mroot.join("mt").join("gemma-4-12b-it-qat-q4_0.gguf"),
         mroot.join("mt").join("mmproj-gemma-4-12b-it-qat-q4_0.gguf"),
     )
+}
+
+#[cfg(test)]
+mod compact_mt_tests {
+    use super::*;
+    #[test]
+    fn selects_compact_model_for_the_reported_laptop() {
+        assert!(prefer_compact_mt(16 << 30, 8 << 30));
+        assert!(!prefer_compact_mt(32 << 30, 16 << 30));
+        assert!(!prefer_compact_mt(0, 0));
+        assert_eq!(component_selection("gemma-e2b"), vec![("mt", "e2b".into())]);
+    }
+    #[test]
+    fn incomplete_compact_files_are_not_used() {
+        let root = tempfile::tempdir().unwrap();
+        let (mt, mm) = compact_mt_paths(root.path());
+        std::fs::create_dir_all(mt.parent().unwrap()).unwrap();
+        std::fs::write(&mt, b"partial").unwrap();
+        std::fs::write(&mm, b"partial").unwrap();
+        assert!(!compact_mt_installed(root.path()));
+        assert_ne!(resolve_mt(root.path(), &serde_json::json!({"mt":"e2b"})).0, mt);
+    }
 }
 
 #[cfg(test)]

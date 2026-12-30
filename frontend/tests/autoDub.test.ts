@@ -14,6 +14,10 @@ describe("local dubbing", () => {
     expect(p.engines).toEqual(["higgs-q4_k_m", "gemma", "parakeet"]);
     expect(p.options.asr_backend).toBe("cpu");
   });
+  it("uses the compact Gemma when installed on an 8 GB GPU", () => {
+    expect(plan(8, [...models, "gemma-e2b"]).engines[1]).toBe("gemma-e2b");
+    expect(plan(24, [...models, "gemma-e2b"]).engines[1]).toBe("gemma-q8_0");
+  });
   it("uses installed higher precision models on large GPUs", () => {
     expect(plan(24, models).engines).toEqual(["higgs", "gemma-q8_0", "parakeet"]);
   });

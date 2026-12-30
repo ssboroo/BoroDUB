@@ -1062,8 +1062,7 @@ fn ensure_job_components(
     // the cloud or without translation did not need them, and a mode switch from it does).
     let local_llm = ["llm", "vision"].iter().any(|stage| models::llm_backend(models_root, stage) == models::LlmBackend::Local);
     if translating && local_llm {
-        let quant = sel.get("mt").and_then(|v| v.as_str()).unwrap_or("q4_0");
-        let gemma = if quant == "q4_0" { "gemma".to_string() } else { format!("gemma-{quant}") };
+        let gemma = models::preferred_mt_component(&sel);
         for id in ["llama".to_string(), gemma] {
             if missing(&id) {
                 need.push(id);

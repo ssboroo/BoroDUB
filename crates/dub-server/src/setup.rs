@@ -985,6 +985,23 @@ pub fn manifest() -> Vec<Component> {
             ],
             external_url: None,
         },
+        Component {
+            id: "gemma-e2b",
+            name: "Gemma-4 E2B QAT q4_0 + vision (Lite)".into(),
+            purpose: t!("setup-comp-gemma-purpose"),
+            requirement: Requirement::Optional,
+            delivery: Delivery::Download,
+            size: 4_336_349_920,
+            files: &[
+                FileSpec { url: "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf", dest_rel: "models/mt-e2b/gemma-4-E2B_q4_0-it.gguf", size: 3_349_516_256, sha256: "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634", extract: Extract::None },
+                FileSpec { url: "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B-it-mmproj.gguf", dest_rel: "models/mt-e2b/gemma-4-E2B-it-mmproj.gguf", size: 986_833_664, sha256: "021059cce659fe7f9170d5599761d7bbaf644b798dab9503aca30dc43e6beb14", extract: Extract::None },
+            ],
+            markers: &[
+                Marker { rel: "models/mt-e2b/gemma-4-E2B_q4_0-it.gguf", expect: 3_349_516_256 },
+                Marker { rel: "models/mt-e2b/gemma-4-E2B-it-mmproj.gguf", expect: 986_833_664 },
+            ],
+            external_url: None,
+        },
         // Альтернативные кванты Gemma (выбор в настройках; тяжелее q4_0, чуть точнее). Свой mmproj на квант.
         Component {
             id: "gemma-q5_0",
@@ -1719,6 +1736,7 @@ fn vram_estimate(id: &str) -> u64 {
         "supertonic3" => gb(0.6),
         "audio8" => gb(2.0),
         "gemma" => gb(8.5),
+        "gemma-e2b" => gb(5.5),
         "gemma-q5_0" => gb(9.9),
         "gemma-q6_k" => gb(11.2),
         "gemma-q8_0" => gb(14.0),
@@ -2414,6 +2432,14 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
         let is_asr = c.id.starts_with("parakeet") || c.id.starts_with("crisperwhisper") || c.id == "langid" || c.id.starts_with("transcribe-engine");
         if (cloud_llm && is_gemma) || (cloud_tts && is_higgs) || (cloud_asr && is_asr) {
             c.requirement = Requirement::Optional;
+        }
+    }
+    if !cloud_llm && crate::models::prefer_compact_mt(crate::hw::total_ram(), crate::hw::total_vram()) {
+        // The full model is not required on low-memory machines; the next translate
+        // job can also fetch Lite with ordinary progress and cancellation.
+        for c in &mut comps {
+            if c.id == "gemma" { c.requirement = Requirement::Optional; }
+            if c.id == "gemma-e2b" { c.requirement = Requirement::Required; }
         }
     }
     // Backend локальных стадий: в CPU-режиме (без NVIDIA) CUDA-компоненты не нужны — сепарация идёт
