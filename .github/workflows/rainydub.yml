@@ -1,0 +1,27 @@
+name: RainyDUB Windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build RainyDUB and run the interface tests
+        shell: pwsh
+        run: ./build-rainydub.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RainyDUB-Windows-x64
+          path: out/RainyDUB/
+          if-no-files-found: error
+          include-hidden-files: true

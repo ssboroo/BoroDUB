@@ -1,0 +1,14 @@
+[
+  {
+    "id": "rainydub-4-6-0",
+    "date": "2026-12-30",
+    "title": {
+      "mn": "RainyDUB · Монгол хувилбар",
+      "en": "RainyDUB · Mongolian edition"
+    },
+    "body": {
+      "mn": "Видеогоо сонгоод яригч бүрийн хоолойг тохируулна уу. Анх нээхэд Монгол хэлийг сонгосон байна. Төхөөрөмжийнхөө санах ойд тааруулж загваруудаа нэг удаа татна уу.",
+      "en": "Rainy Studio • Mongolian UI and spoken Khalkha translation defaults."
+    }
+  }
+]
