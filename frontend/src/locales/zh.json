@@ -219,6 +219,8 @@
     "deleteConfirm": "删除项目「{{video}}」？其文件将被永久删除。"
   },
   "prefs": {
+    "basic": "基本设置",
+    "advanced": "高级和可选设置",
     "contact": "联系方式",
     "title": "设置",
     "close": "关闭",

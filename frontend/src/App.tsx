@@ -778,16 +778,19 @@ function TopBar() {
         <div id="dock-slot" className="flex items-center gap-2 shrink-0" />
         {/* Экспорт-сплит редактора (портал) — статично рядом с «Новый». */}
         <div id="editor-actions-slot" className="flex items-center gap-2" />
-        <button onClick={newProject} title={t("manual.newTitle")}
-          className="inline-flex flex-col items-center justify-center px-3 py-1 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)] text-[var(--color-text)] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] transition-colors shadow-sm">
-          <span className="text-[12px] font-bold flex items-center gap-1"><Plus size={13} /> {t("nav.new")}</span>
-          <span className="text-[9px] text-[var(--color-muted)] font-normal leading-none mt-0.5">{t("manual.newSub")}</span>
+        <button onClick={newProject} title={t("nav.newHint")} aria-label={t("nav.newHint")}
+          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent)] text-[12px] font-semibold hover:brightness-105 transition-colors">
+          <Plus size={15} /> <span className="hidden sm:inline">{t("nav.new")}</span>
+        </button>
+        <button onClick={() => openSettingsAt("models")} title={t("prefs.title")} aria-label={t("prefs.title")}
+          className="inline-flex items-center gap-1.5 px-2 py-2 rounded-md text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-2)] transition-colors">
+          <Settings size={17} /><span className="hidden xl:inline text-[12px] font-medium">{t("prefs.title")}</span>
+        </button>
+        <button onClick={() => setHelp(true)} title={t("help.title")} aria-label={t("help.title")}
+          className="inline-flex items-center gap-1.5 px-2 py-2 rounded-md text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-2)] transition-colors">
+          <HelpCircle size={17} /><span className="hidden 2xl:inline text-[12px] font-medium">{t("help.title")}</span>
         </button>
         <WhatsNew />
-        <button onClick={() => setHelp(true)} title={t("help.title")}
-          className="p-1.5 rounded-md text-[var(--color-muted)] hover:text-[var(--color-text)] transition-colors"><HelpCircle size={18} /></button>
-        <button onClick={() => openSettingsAt("models")} title={t("prefs.title")} aria-label={t("prefs.title")}
-          className="p-1.5 rounded-md text-[var(--color-muted)] hover:text-[var(--color-text)] transition-colors"><Settings size={18} /></button>
         <LanguageSwitcher />
       </div>
       {help && <HelpModal onClose={() => setHelp(false)} />}

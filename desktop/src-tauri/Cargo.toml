@@ -25,6 +25,11 @@ dub-server = { path = "../../crates/dub-server" }
 # proc::host_command: the release page opens in the computer's browser without the AppImage's libraries.
 dub-core = { path = "../../crates/dub-core" }
 
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = "debuginfo"
+
 [profile.dev]
 debug = "line-tables-only"
 

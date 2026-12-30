@@ -221,6 +221,8 @@
     "deleteConfirm": "Supprimer le projet «{{video}}» ? Ses fichiers seront effacés définitivement."
   },
   "prefs": {
+    "basic": "Réglages essentiels",
+    "advanced": "Avancé et facultatif",
     "contact": "Nous contacter",
     "title": "Paramètres",
     "close": "Fermer",

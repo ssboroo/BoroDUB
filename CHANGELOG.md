@@ -1,4 +1,8 @@
-## Unreleased
+## 2026-12-30 — 4.6.3
+
+### Changed
+
+- **RainyDUB Windows installer and navigation:** New multi-resolution RainyDUB app and installer icon, clearer new-video and settings controls, basic and optional settings groups, and an optimized native release profile.
 
 ### Fixed
 

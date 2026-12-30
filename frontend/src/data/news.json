@@ -1,5 +1,27 @@
 [
   {
+    "id": "rainydub-4-6-3",
+    "date": "2026-12-30",
+    "title": {
+      "mn": "RainyDUB 4.6.3 — шинэ суулгагч ба хялбар цэс",
+      "en": "RainyDUB 4.6.3 — clearer Windows setup",
+      "ru": "RainyDUB 4.6.3 — удобная установка",
+      "zh": "RainyDUB 4.6.3 — 更清晰的 Windows 安装",
+      "es": "RainyDUB 4.6.3 — instalación más clara",
+      "fr": "RainyDUB 4.6.3 — installation simplifiée",
+      "pt": "RainyDUB 4.6.3 — instalação mais simples"
+    },
+    "body": {
+      "mn": "Шинэ дүрс, ойлгомжтой үндсэн цэс, төхөөрөмжийн санах ойд автоматаар тохирох орчуулгын хөдөлгүүр.",
+      "en": "New app and installer icon, simpler settings navigation and automatic memory limits for the local translation engine.",
+      "ru": "Новый значок приложения и установщика, простые настройки и автоматические лимиты памяти локального переводчика.",
+      "zh": "新的应用和安装程序图标、更简单的设置导航，以及本地翻译引擎的自动内存限制。",
+      "es": "Nuevo icono de aplicación e instalador, ajustes más claros y límites automáticos de memoria del traductor local.",
+      "fr": "Nouvelle icône d’application et d’installation, réglages simplifiés et limites mémoire automatiques pour la traduction locale.",
+      "pt": "Novo ícone do aplicativo e instalador, ajustes mais claros e limites automáticos de memória do tradutor local."
+    }
+  },
+  {
     "id": "rainydub-4-6-0",
     "date": "2026-12-30",
     "title": {

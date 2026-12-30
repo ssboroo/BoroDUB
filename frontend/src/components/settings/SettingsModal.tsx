@@ -14,14 +14,16 @@ export type SettingsPanes = { models: ReactNode; cloud: ReactNode; network: Reac
 
 const SECTIONS: { id: SettingsSection; icon: LucideIcon }[] = [
   { id: "models", icon: Boxes },
-  { id: "cloud", icon: Cloud },
   { id: "quality", icon: Gauge },
-  { id: "network", icon: Globe },
   { id: "interface", icon: Languages },
+  { id: "cloud", icon: Cloud },
+  { id: "network", icon: Globe },
   { id: "agent", icon: Plug },
   { id: "privacy", icon: BarChart3 },
   { id: "about", icon: Info },
 ];
+
+const BASIC: readonly SettingsSection[] = ["models", "quality", "interface"];
 
 const LABEL = {
   models: ["prefs.sections.models", "prefs.sections.modelsHint"],
@@ -41,6 +43,10 @@ export default function SettingsModal({ target, request, panes, onClose }: { tar
   const { t } = useTranslation();
   const available = SECTIONS.filter((s) => s.id !== "agent" || panes.agent !== undefined);
   const ids = available.map((s) => s.id);
+  const groups = [
+    { title: "prefs.basic", sections: available.filter((s) => BASIC.includes(s.id)) },
+    { title: "prefs.advanced", sections: available.filter((s) => !BASIC.includes(s.id)) },
+  ];
   const initial = parseSettingsTarget(target, ids);
   const [section, setSection] = useState<SettingsSection>(initial?.section ?? "models");
   const [focus, setFocus] = useState<{ part: string } | null>(initial?.part ? { part: initial.part } : null);
@@ -80,17 +86,22 @@ export default function SettingsModal({ target, request, panes, onClose }: { tar
     <div className="fixed inset-0 z-50 grid place-items-center glass-scrim anim-fade" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-labelledby={titleId}
         className="w-[min(94vw,900px)] h-[min(88vh,760px)] flex rounded-xl glass-panel anim-pop overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <nav aria-label={t("prefs.title")} className="hidden sm:flex w-56 shrink-0 flex-col gap-1 border-r border-[var(--color-border)] p-3 overflow-y-auto">
+        <nav aria-label={t("prefs.title")} className="hidden sm:flex w-60 shrink-0 flex-col gap-2 border-r border-[var(--color-border)] p-3 overflow-y-auto">
           <h2 className="px-2 pt-1 pb-2 font-semibold">{t("prefs.title")}</h2>
-          {available.map(({ id, icon: Icon }) => (
-            <button key={id} type="button" onClick={() => choose(id)} aria-current={section === id ? "page" : undefined}
-              className={`flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${section === id ? "bg-[var(--color-surface-2)] text-[var(--color-text)] shadow-[inset_2px_0_0_var(--color-accent)]" : "text-[var(--color-muted)] hover:bg-[var(--color-surface-2)]/60 hover:text-[var(--color-text)]"}`}>
-              <Icon size={15} className={`mt-0.5 shrink-0 ${section === id ? "text-[var(--color-accent)]" : ""}`} />
-              <span className="min-w-0">
-                <span className="block truncate text-[13px] font-medium">{t(LABEL[id][0])}</span>
-                <span className="block truncate text-[10px] text-[var(--color-muted)]">{t(LABEL[id][1])}</span>
-              </span>
-            </button>
+          {groups.map(({ title, sections }) => (
+            <div key={title} className="flex flex-col gap-1">
+              <div className="px-2 pt-2 pb-1 text-[11px] font-semibold text-[var(--color-muted)]">{t(title)}</div>
+              {sections.map(({ id, icon: Icon }) => (
+                <button key={id} type="button" onClick={() => choose(id)} aria-current={section === id ? "page" : undefined}
+                  className={`flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors ${section === id ? "bg-[var(--color-surface-2)] text-[var(--color-text)] shadow-[inset_2px_0_0_var(--color-accent)]" : "text-[var(--color-muted)] hover:bg-[var(--color-surface-2)]/60 hover:text-[var(--color-text)]"}`}>
+                  <Icon size={17} className={`mt-0.5 shrink-0 ${section === id ? "text-[var(--color-accent)]" : ""}`} />
+                  <span className="min-w-0">
+                    <span className="block text-[13px] font-medium">{t(LABEL[id][0])}</span>
+                    <span className="block text-[11px] leading-snug text-[var(--color-muted)]">{t(LABEL[id][1])}</span>
+                  </span>
+                </button>
+              ))}
+            </div>
           ))}
         </nav>
 

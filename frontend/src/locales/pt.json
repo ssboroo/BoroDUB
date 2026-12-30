@@ -221,6 +221,8 @@
     "deleteConfirm": "Excluir o projeto «{{video}}»? Os arquivos serão apagados permanentemente."
   },
   "prefs": {
+    "basic": "Básico",
+    "advanced": "Avançado e opcional",
     "contact": "Contato",
     "title": "Configurações",
     "close": "Fechar",

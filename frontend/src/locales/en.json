@@ -252,6 +252,8 @@
     "deleteConfirm": "Delete project «{{video}}»? Its files will be permanently erased."
   },
   "prefs": {
+    "basic": "Basic",
+    "advanced": "Advanced and optional",
     "contact": "Contact",
     "title": "Settings",
     "close": "Close",
