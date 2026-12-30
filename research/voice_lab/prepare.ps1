@@ -1,5 +1,5 @@
 param(
- [Parameter(Mandatory=$true)][ValidateSet("kitten","omnivoice")][string]$Engine,
+ [Parameter(Mandatory=$true)][ValidateSet("kitten","omnivoice","oron","vits","mms")][string]$Engine,
  [Parameter(Mandatory=$true)][string]$Root,
  [ValidateSet("cpu","cuda")][string]$Device = "cpu",
  [switch]$NonCommercial
@@ -20,7 +20,12 @@ if ($Engine -eq 'kitten') {
 } else {
  $index = if ($Device -eq 'cuda') {'https://download.pytorch.org/whl/cu128'} else {'https://download.pytorch.org/whl/cpu'}
  Checked $py @('-m','pip','install','torch==2.8.0','torchaudio==2.8.0','--index-url',$index)
- Checked $py @('-m','pip','install','omnivoice==0.2.1','soundfile')
+ switch ($Engine) {
+  'omnivoice' { Checked $py @('-m','pip','install','omnivoice==0.2.1','soundfile') }
+  'oron' { Checked $py @('-m','pip','install','f5-tts==1.2.1','soundfile','git+https://github.com/btseee/oron-tts.git@494c3940518cf2246fec5833b45da1a78acd7f03') }
+  'vits' { Checked $py @('-m','pip','install','coqui-tts==0.29.0','soundfile','git+https://github.com/btseee/oron-tts.git@494c3940518cf2246fec5833b45da1a78acd7f03') }
+  'mms' { Checked $py @('-m','pip','install','transformers==4.57.6','soundfile','git+https://github.com/btseee/oron-tts.git@494c3940518cf2246fec5833b45da1a78acd7f03') }
+ }
 }
 Checked $py @("$PSScriptRoot/prepare.py",'--engine',$Engine,'--root',$Root,'--noncommercial')
 Write-Host "Research runtime prepared: $Root"

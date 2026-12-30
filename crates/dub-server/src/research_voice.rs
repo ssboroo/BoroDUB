@@ -5,6 +5,9 @@ pub(crate) fn selected() -> Option<String> {
     match std::env::var("RAINYDUB_RESEARCH_VOICE").ok().as_deref() {
         Some("kitten") => Some("kitten".into()),
         Some("omnivoice") => Some("omnivoice".into()),
+        Some("oron") => Some("oron".into()),
+        Some("vits") => Some("vits".into()),
+        Some("mms") => Some("mms".into()),
         _ => None,
     }
 }
@@ -22,7 +25,7 @@ impl ResearchVoice {
         }
         let root=PathBuf::from(std::env::var("RAINYDUB_RESEARCH_ROOT").map_err(|_| "Set RAINYDUB_RESEARCH_ROOT to the prepared Voice Lab directory")?);
         let python=root.join(format!("venv-{engine}")).join("Scripts").join("python.exe");
-        let device=if engine=="omnivoice" && std::env::var("RAINYDUB_RESEARCH_DEVICE").ok().as_deref()==Some("cuda") {"cuda"} else {"cpu"}.to_string();
+        let device=if engine!="kitten" && std::env::var("RAINYDUB_RESEARCH_DEVICE").ok().as_deref()==Some("cuda") {"cuda"} else {"cpu"}.to_string();
         if !python.is_file() || !root.join("worker.py").is_file() { return Err("Run the separate Voice Lab preparation script first.".into()); }
         crate::llm_provider::release_local_models();
         crate::acpp::stop();
@@ -39,7 +42,7 @@ impl ResearchVoice {
         let mut child=dub_core::proc::host_command(&self.python)
             .arg(&self.root.join("worker.py")).arg("--engine").arg(&self.engine)
             .arg("--model").arg(self.root.join(&self.engine)).arg("--frontend").arg(self.root.join("kitten-frontend/code"))
-            .arg("--device").arg(&self.device).arg("--input").arg(&input).arg("--output").arg(&output)
+            .arg("--device").arg(&self.device).arg("--speaker").arg(std::env::var("RAINYDUB_RESEARCH_SPEAKER").unwrap_or_default()).arg("--input").arg(&input).arg("--output").arg(&output)
             .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::from(std::fs::File::create(&error).map_err(|e| e.to_string())?))
             .spawn().map_err(|e| e.to_string())?;
         let start=Instant::now();

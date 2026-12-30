@@ -21,7 +21,7 @@ def verify(root, hashes):
   with (root/name).open("rb") as f:
    if hashlib.file_digest(f,"sha256").hexdigest()!=expected: raise RuntimeError("checksum mismatch: "+name)
 def main():
- p=argparse.ArgumentParser();p.add_argument("--engine",choices=["kitten","omnivoice"],required=True);p.add_argument("--root",type=Path,required=True);p.add_argument("--noncommercial",action="store_true");a=p.parse_args()
+ p=argparse.ArgumentParser();p.add_argument("--engine",choices=["kitten","omnivoice","oron","vits","mms"],required=True);p.add_argument("--root",type=Path,required=True);p.add_argument("--noncommercial",action="store_true");a=p.parse_args()
  if not a.noncommercial: raise SystemExit("These models are for noncommercial research only")
  root=a.root.resolve();root.mkdir(parents=True,exist_ok=True)
  if a.engine=="kitten":
@@ -34,9 +34,23 @@ def main():
    digest,name=line.split(maxsplit=1)
    if name.startswith("code/g2p/") or name=="code/word_index_dict_mn.txt": checks[name]=digest
   verify(directory,checks)
- else:
+ elif a.engine=="omnivoice":
   snapshot_download(OMNI,revision=OMNI_REV,local_dir=root/"omnivoice",allow_patterns=["*.json","*.txt","*.safetensors","audio_tokenizer/*","README.md","LICENSE*","*.model"])
   verify(root/"omnivoice",OMNI_HASH)
+ elif a.engine=="oron":
+  folder=root/"oron"
+  snapshot_download("btsee/oron-tts",revision="86946b23a59753dc6a074f59a81dc717b4d18535",local_dir=folder,allow_patterns=["model.safetensors","vocab.txt","voices/*","README.md"])
+  verify(folder,{"model.safetensors":"7c5c9f86c92ef22d62e9ca8e3d169e6f15c48d15f8fc7c517590091347d8997a","voices/female.wav":"35da6a6b1afebe65d47af87d3aa5b112340a3b7255b9c6c41d0a99569fbd98a4","voices/male.wav":"a469e694fa88aca5ea0fbd70955e7cdb7046b70aa0af203de1f36c75f886c7b4"})
+  snapshot_download("charactr/vocos-mel-24khz",revision="0feb3fdd929bcd6649e0e7c5a688cf7dd012ef21",local_dir=folder/"vocos",allow_patterns=["config.yaml","pytorch_model.bin"])
+  verify(folder/"vocos",{"pytorch_model.bin":"97ec976ad1fd67a33ab2682d29c0ac7df85234fae875aefcc5fb215681a91b2a"})
+ elif a.engine=="vits":
+  folder=root/"vits"
+  snapshot_download("Bokhbat/mongolian-vits-tts",revision="61ec0fb022be472719954a2ee29949da33c32cfd",local_dir=folder,allow_patterns=["best_model.pth","config.json","speakers.pth","README.md"])
+  verify(folder,{"best_model.pth":"3b58dc4f2481a9338a0679e9bb15c22d5c5ad785deb270796cc4abe7f58f47b4","speakers.pth":"e5018657a857508e7523efa36dcfc08936dd0d19b282ae303868752b83143d06"})
+ else:
+  folder=root/"mms"
+  snapshot_download("facebook/mms-tts-mon",revision="4079cfbea1b6c96b53316bfd20aa93f8a50dfc9d",local_dir=folder,allow_patterns=["*.json","model.safetensors","README.md"])
+  verify(folder,{"model.safetensors":"e93d285d4a143e0bfa95115f934b6aa35afb51bb3f986c76a8951ac26ed167f1"})
  shutil.copyfile(Path(__file__).with_name("worker.py"),root/"worker.py")
  print("Pinned noncommercial model prepared:",a.engine)
 if __name__=="__main__":main()

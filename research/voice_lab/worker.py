@@ -67,12 +67,70 @@ class OmniVoiceResearch:
         audio=self.model.generate(text=text,ref_audio=str(ref),ref_text=ref_text)
         return audio[0],24000
 
+class OronResearch:
+    def __init__(self, model, device, speaker):
+        from f5_tts.api import F5TTS
+        from oron_tts.text import MongolianNormalizer
+        self.norm=MongolianNormalizer()
+        self.root=model
+        self.speaker=speaker or "female"
+        if self.speaker not in ("male","female"): raise ValueError("OronTTS speaker: male or female")
+        self.model=F5TTS(model="F5TTS_v1_Base",ckpt_file=str(model/"model.safetensors"),vocab_file=str(model/"vocab.txt"),
+                         use_ema=False,vocoder_local_path=str(model/"vocos"),device=device)
+    def speak(self,text,ref,ref_text):
+        text=self.norm.normalize(text,strict=True)
+        r=self.root/"voices"/self.speaker
+        wav,sr,_=self.model.infer(ref_file=str(r.with_suffix(".wav")),ref_text=r.with_suffix(".txt").read_text(encoding="utf-8").strip(),
+                                  gen_text=text,nfe_step=32,cfg_strength=2.0,sway_sampling_coef=-1.0,seed=0)
+        return wav,sr
+
+class MMSResearch:
+    def __init__(self,model,device):
+        import torch
+        from transformers import VitsModel,AutoTokenizer
+        from oron_tts.text import MongolianNormalizer
+        self.torch=torch
+        self.device=device
+        self.norm=MongolianNormalizer()
+        self.tokenizer=AutoTokenizer.from_pretrained(str(model),local_files_only=True)
+        self.model=VitsModel.from_pretrained(str(model),local_files_only=True,use_safetensors=True).to(device).eval()
+    def speak(self,text,ref,ref_text):
+        text=self.norm.normalize(text,strict=True)
+        inputs=self.tokenizer(text,return_tensors="pt").to(self.device)
+        self.torch.manual_seed(0)
+        with self.torch.inference_mode():
+            audio=self.model(**inputs).waveform.detach().cpu().numpy()
+        return audio,int(self.model.config.sampling_rate)
+
+class VITSResearch:
+    def __init__(self,model,device,speaker):
+        import tempfile
+        from TTS.utils.synthesizer import Synthesizer
+        from oron_tts.text import MongolianNormalizer
+        self.norm=MongolianNormalizer()
+        self.config_temp=tempfile.TemporaryDirectory()
+        config=json.loads((model/"config.json").read_text(encoding="utf-8"))
+        speakers=str((model/"speakers.pth").resolve())
+        config["model_args"]["speakers_file"]=speakers
+        if "speakers_file" in config: config["speakers_file"]=speakers
+        cfg=Path(self.config_temp.name)/"config.json"
+        cfg.write_text(json.dumps(config,ensure_ascii=False),encoding="utf-8")
+        self.synth=Synthesizer(tts_checkpoint=str(model/"best_model.pth"),tts_config_path=str(cfg),tts_speakers_file=speakers,use_cuda=device=="cuda")
+        names=self.synth.tts_model.speaker_manager.speaker_names
+        if not names: raise RuntimeError("VITS has no registered speakers")
+        self.speaker=names[int(speaker or "0")] if (speaker or "0").isdigit() else speaker
+        if self.speaker not in names: raise ValueError("Unknown VITS speaker")
+    def speak(self,text,ref,ref_text):
+        text=self.norm.normalize(text,strict=True)
+        return self.synth.tts(text,speaker_name=self.speaker),int(self.synth.output_sample_rate)
+
 def main():
     p=argparse.ArgumentParser()
-    p.add_argument("--engine",choices=["kitten","omnivoice"],required=True)
+    p.add_argument("--engine",choices=["kitten","omnivoice","oron","vits","mms"],required=True)
     p.add_argument("--model",type=Path,required=True)
     p.add_argument("--frontend",type=Path)
     p.add_argument("--device",choices=["cpu","cuda"],default="cpu")
+    p.add_argument("--speaker",default="")
     p.add_argument("--input",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
     a=p.parse_args()
@@ -82,7 +140,11 @@ def main():
     if data.get("research_only") is not True or data.get("consented_reference") is not True:
         raise ValueError("Noncommercial research and authorized reference required")
     start=time.perf_counter()
-    engine=KittenStudent(a.model,a.frontend) if a.engine=="kitten" else OmniVoiceResearch(a.model,a.device)
+    if a.engine=="kitten": engine=KittenStudent(a.model,a.frontend)
+    elif a.engine=="omnivoice": engine=OmniVoiceResearch(a.model,a.device)
+    elif a.engine=="oron": engine=OronResearch(a.model,a.device,a.speaker)
+    elif a.engine=="vits": engine=VITSResearch(a.model,a.device,a.speaker)
+    else: engine=MMSResearch(a.model,a.device)
     loaded=time.perf_counter()
     audio,sr=engine.speak(data["text"],Path(data["ref"]),data.get("ref_text",""))
     audio=np.asarray(audio,dtype=np.float32).reshape(-1)

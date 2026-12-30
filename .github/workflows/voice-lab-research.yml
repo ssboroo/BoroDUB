@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [kitten, omnivoice]
+        engine: [kitten, omnivoice, oron, vits, mms]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -43,7 +43,12 @@ jobs:
             pip install onnxruntime==1.32.0 librosa==1.0.1 soundfile==0.14.0 huggingface_hub==0.36.0
           else
             pip install torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cpu
-            pip install omnivoice==0.2.1 soundfile
+            case "${{ matrix.engine }}" in
+              omnivoice) pip install omnivoice==0.2.1 soundfile ;;
+              oron) pip install f5-tts==1.2.1 soundfile 'git+https://github.com/btseee/oron-tts.git@494c3940518cf2246fec5833b45da1a78acd7f03' ;;
+              vits) pip install coqui-tts==0.29.0 soundfile 'git+https://github.com/btseee/oron-tts.git@494c3940518cf2246fec5833b45da1a78acd7f03' ;;
+              mms) pip install transformers==4.57.6 soundfile 'git+https://github.com/btseee/oron-tts.git@494c3940518cf2246fec5833b45da1a78acd7f03' ;;
+            esac
           fi
       - name: Download and validate research-only weights
         run: python research/voice_lab/prepare.py --engine ${{ matrix.engine }} --root voice-lab --noncommercial

@@ -31,3 +31,11 @@ All three pinned ONNX files were downloaded and SHA-256 verified (613,377,809 by
 Measured peak RSS for four clips using a reused model: 840.65 MiB. These are smoke tests, not emotion or pronunciation scores; the synthetic reference is not emotional. OmniVoice local adapter uses the official API but has not yet been run end-to-end. Windows Rust/installer and human listener evaluation are pending. No ElevenLabs equivalence claimed.
 
 Model weights: CC-BY-NC-4.0. See docs/MONGOLIAN_VOICE_QUALITY.md. Commercial export is not authorized by these licenses.
+
+## Additional Mongolian research voices
+
+- OronTTS (1.35 GB weights plus 54 MB Vocos): two fixed voices; choose -Speaker female or male. Strict Mongolian normalization and use_ema=False. F5 base rights must be verified before commercial deployment.
+- Mongolian VITS (1.04 GB checkpoint): 78 registered speakers; choose -Speaker 0 through 77 (index). Apache-2.0 on model card; training-data and speaker rights still need verification. No voice cloning claim.
+- Meta MMS (145 MB safetensors): single fixed Mongolian voice, CC-BY-NC-4.0. Not a paid model.
+
+Use prepare.ps1 and launch.ps1 with -Engine oron, vits, or mms. For these three models the original speaker reference is not copied: fixed voice synthesis is intentional. CI generates a real WAV from each engine independently. The new models are unverified until respective smoke jobs pass; listening tests are separate.

@@ -1252,7 +1252,7 @@ fn load_tts(paths: &RenderPaths, lang: &str, progress: &Progress) -> Result<Arc<
 /// What the loaded voicing model was made of: the model and quant, the device's server build, the Drama memory limit,
 /// the language the voices of Qwen3-TTS and Supertonic speak. Another key loads it again.
 fn tts_key(paths: &RenderPaths, lang: &str) -> String {
-    if let Some(engine) = crate::research_voice::selected() { return format!("research:{engine}:{lang}:{}:{}",std::env::var("RAINYDUB_RESEARCH_ROOT").unwrap_or_default(),std::env::var("RAINYDUB_RESEARCH_DEVICE").unwrap_or_default()); }
+    if let Some(engine) = crate::research_voice::selected() { return format!("research:{engine}:{lang}:{}:{}",std::env::var("RAINYDUB_RESEARCH_ROOT").unwrap_or_default(),format!("{}:{}",std::env::var("RAINYDUB_RESEARCH_DEVICE").unwrap_or_default(),std::env::var("RAINYDUB_RESEARCH_SPEAKER").unwrap_or_default())); }
     let mr = &paths.models_root;
     let build = crate::acpp::build_for(crate::models::server_choice(mr, "tts_backend")).map_or_else(|e| e, |b| format!("{b:?}"));
     if let Some(quant) = crate::models::qwen_quant(&paths.higgs_quant) {
@@ -2214,7 +2214,7 @@ fn build_dub_pass(
         )
     }
     } else if let Some(engine) = crate::research_voice::selected() {
-        format!("research:{engine}:{}:{}", std::env::var("RAINYDUB_RESEARCH_ROOT").unwrap_or_default(), std::env::var("RAINYDUB_RESEARCH_DEVICE").unwrap_or_default())
+        format!("research:{engine}:{}:{}", std::env::var("RAINYDUB_RESEARCH_ROOT").unwrap_or_default(), format!("{}:{}",std::env::var("RAINYDUB_RESEARCH_DEVICE").unwrap_or_default(),std::env::var("RAINYDUB_RESEARCH_SPEAKER").unwrap_or_default()))
     } else if let Some(quant) = crate::models::qwen_quant(&paths.higgs_quant) {
         if qwen_stress(&paths.models_root, &proj.tgt_lang) {
             format!("qwen:{quant}+ru-stress{}", stress_tag(&paths.models_root, &proj.tgt_lang))
