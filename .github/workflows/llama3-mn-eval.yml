@@ -1,0 +1,40 @@
+name: Meta Llama 3 Mongolian translation evaluation
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/benchmark_llama3_mn.py','.github/workflows/llama3-mn-eval.yml']
+permissions:
+  contents: read
+jobs:
+  llama3-cpu:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download immutable runtime and Meta Llama 3 GGUF
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          curl.exe -fL --retry 3 -o llama.zip "https://github.com/ggml-org/llama.cpp/releases/download/b12248/llama-b12248-bin-win-cpu-x64.zip"
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash llama.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb306bfd390f8782c0acaba490505d12f07392791b48f1dd039387a5bacf1181') { throw 'Runtime integrity failure' }
+          Expand-Archive llama.zip -DestinationPath llama
+          curl.exe -fL --retry 3 -o llama3.gguf "https://huggingface.co/bartowski/Meta-Llama-3-8B-Instruct-GGUF/resolve/4ebc4aa83d60a5d6f9e1e1e9272a4d6306d770c1/Meta-Llama-3-8B-Instruct-Q4_K_M.gguf"
+          if ($LASTEXITCODE -ne 0 -or (Get-Item llama3.gguf).Length -ne 4920734272 -or (Get-FileHash llama3.gguf -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8ba9baf3a7345f705a11878397500fb25174034f0fd784e83aa4a96aaa47735f') { throw 'Model integrity failure' }
+      - name: Compare actual English-Mongolian translations
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem llama -Recurse -Filter llama-server.exe | Select-Object -First 1
+          python scripts/benchmark_llama3_mn.py --server $exe.FullName --model (Resolve-Path llama3.gguf).Path --out llama3-result.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: llama3-mongolian-evaluation
+          path: |
+            llama3-result.json
+            llama3-server.log
