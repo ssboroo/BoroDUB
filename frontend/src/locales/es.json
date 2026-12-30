@@ -8,6 +8,12 @@
     "countHint": "Si sabes cuántas personas hablan, indica ese número. Se identificarán las mismas voces entre los fragmentos de la grabación."
   },
   "drop": {
+    "processingMode": "Modo de procesamiento",
+    "customMode": "Procesamiento personalizado",
+    "customHint": "Elige los idiomas, el resultado, las voces y los subtítulos.",
+    "autoOnlyVideo": "El doblaje automático al mongol requiere un vídeo local.",
+    "sourceLang": "Idioma original",
+    "targetLang": "Idioma de destino",
     "auto": "Doblaje automático al mongol",
     "autoHint": "Al elegir un vídeo se inicia el doblaje con modelos instalados adecuados para tu equipo.",
     "title": "Suelta un video para doblar",

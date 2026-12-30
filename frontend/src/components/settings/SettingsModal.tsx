@@ -44,8 +44,8 @@ export default function SettingsModal({ target, request, panes, onClose }: { tar
   const available = SECTIONS.filter((s) => s.id !== "agent" || panes.agent !== undefined);
   const ids = available.map((s) => s.id);
   const groups = [
-    { title: "prefs.basic", sections: available.filter((s) => BASIC.includes(s.id)) },
-    { title: "prefs.advanced", sections: available.filter((s) => !BASIC.includes(s.id)) },
+    { title: "prefs.basic" as const, sections: available.filter((s) => BASIC.includes(s.id)) },
+    { title: "prefs.advanced" as const, sections: available.filter((s) => !BASIC.includes(s.id)) },
   ];
   const initial = parseSettingsTarget(target, ids);
   const [section, setSection] = useState<SettingsSection>(initial?.section ?? "models");

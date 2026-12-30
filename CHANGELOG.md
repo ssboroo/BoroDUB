@@ -2,6 +2,8 @@
 
 ### Changed
 
+- **Guided launch:** A simple automatic Mongolian dubbing mode and a separate custom mode for languages, voices, subtitles, transcription and batch jobs. The automatic mode no longer shows settings it would ignore.
+
 - **RainyDUB Windows installer and navigation:** New multi-resolution RainyDUB app and installer icon, clearer new-video and settings controls, basic and optional settings groups, and an optimized native release profile.
 
 ### Fixed

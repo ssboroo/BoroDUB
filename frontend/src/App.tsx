@@ -825,6 +825,7 @@ const MEDIA_ACCEPT = `${VIDEO_ACCEPT},${AUDIO_ACCEPT}`;
 const AUDIO_EXT = /\.(wav|mp3|flac|m4a|aac|ogg|opus|wma|aiff|aif|alac)$/i;
 // Файл — аудио (без видеодорожки)? По MIME или расширению. Видео-MIME имеет приоритет (напр. .ogv/.m4v).
 const isAudioFile = (f: File) => !f.type.startsWith("video/") && (f.type.startsWith("audio/") || AUDIO_EXT.test(f.name));
+const isVideoFile = (f: File) => !isAudioFile(f) && (f.type.startsWith("video/") || VIDEO_ACCEPT.split(",").slice(1).some(ext => f.name.toLowerCase().endsWith(ext)));
 
 // Стиль перевода (#112): пресет -> АНГЛИЙСКАЯ инструкция для Геммы (уходит на бэк как translate_style).
 // "" = обычный (без указаний). "custom" -> берётся свой текст из textarea. Формулировки на английском.
@@ -968,14 +969,23 @@ function DropZone() {
   const [fetched, setFetched] = useState<{ pid: string; title: string; duration: number | null; audioOnly: boolean; subsLang: string | null } | null>(null);
   const [autoDub, setAutoDub] = useState(() => localStorage.getItem("rainydub:auto") !== "off");
   const autoBusy = useRef(false);
+  const canAuto = !fetched && (!file || isVideoFile(file));
+  const quickMode = autoDub && canAuto;
+  const chooseAutoMode = (enabled: boolean) => {
+    setAutoDub(enabled);
+    localStorage.setItem("rainydub:auto", enabled ? "on" : "off");
+  };
   const pickFile = (f: File) => {
     if (autoBusy.current) return;
     setFile(f); setFetched(null);
-    if (autoDub && !isAudioFile(f) && (f.type.startsWith("video/") || VIDEO_ACCEPT.split(",").slice(1).some(ext => f.name.toLowerCase().endsWith(ext)))) {
+    if (autoDub && isVideoFile(f)) {
       void runAutomatic(f);
+    } else if (!isVideoFile(f)) {
+      setAutoDub(false);
     }
   };
   const takeFetched = (f: UrlFetch & { pid: string }) => {
+    setAutoDub(false);
     setFile(null); setSubsFile(null); setSubsTranslated(false); setSubsAlign(false);
     setFetched({ pid: f.pid, title: f.title ?? f.url, duration: f.duration, audioOnly: f.quality === "audio", subsLang: f.subsImported ? f.subsLang : null });
   };
@@ -1004,8 +1014,8 @@ function DropZone() {
   // Список профилей библиотеки — грузим лениво, когда галка кастинга включена (не засорять UI при выкл.).
   const [castLib, setCastLib] = useState<{ slug: string; name: string; char_count: number }[]>([]);
   const refreshCastLib = () => api.castingLibrary().then((r) => setCastLib(r.casts)).catch(() => {});
-  useEffect(() => { if (castingOn) refreshCastLib(); }, [castingOn]);
-  useChanged(SETTINGS_CHANGED, () => { if (castingOn) refreshCastLib(); });
+  useEffect(() => { if (!quickMode && castingOn) refreshCastLib(); }, [castingOn, quickMode]);
+  useChanged(SETTINGS_CHANGED, () => { if (!quickMode && castingOn) refreshCastLib(); });
   const [funnyOn, setFunnyOn] = useState(false);
   const [funny, setFunny] = useState("");                                       // Gemma rewrite instruction (тема ремикса)
   // Громкость оригинала под переводом (voiceover), стартовый выбор -> применяется ко всем создаваемым проектам
@@ -1056,8 +1066,12 @@ function DropZone() {
     return () => { alive = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [voiceLib, setVoiceLib] = useState<string[]>([]);                        // имена голосов из GET /voices (для селектов слотов)
-  useEffect(() => { api.voices().then((r) => setVoiceLib(r.voices)).catch(() => {}); }, []);
+  useEffect(() => {
+    if (!quickMode) api.voices().then((r) => setVoiceLib(r.voices))
+      .catch((err) => useStore.getState().pushActivity(t("bridge.syncFailed", { error: String(err) }), "error"));
+  }, [quickMode, t]);
   useChanged(VOICES_CHANGED, () => {
+    if (quickMode) return;
     api.voices().then((r) => setVoiceLib(r.voices))
       .catch((err) => useStore.getState().pushActivity(t("bridge.syncFailed", { error: String(err) }), "error"));
   });
@@ -1145,6 +1159,7 @@ function DropZone() {
   }
 
   async function runAutomatic(input: File) {
+    if (autoBusy.current || !isVideoFile(input)) return;
     autoBusy.current = true;
     srcReq.current = "";
     s.setStage("analyzing");
@@ -1252,9 +1267,9 @@ function DropZone() {
   return (
     <div className="flex-1 min-h-0 overflow-y-auto grid place-items-center px-6 py-10">
       <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, ease: EASE }}
-        className="w-full max-w-5xl grid lg:grid-cols-[1.05fr_0.95fr] gap-12 items-center">
+        className="w-full max-w-5xl grid lg:grid-cols-[1fr_1fr] gap-8 lg:gap-10 items-start">
 
-        <div>
+        <div className="order-2 lg:order-1">
           <div className="mono text-[11px] tracking-[0.2em] text-[var(--color-muted)] flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)] shadow-[0_0_8px_var(--color-accent)]" />{t("hero.eyebrow")}
           </div>
@@ -1309,15 +1324,23 @@ function DropZone() {
           )}
         </div>
 
-        <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5, ease: EASE, delay: 0.1 }}>
-          <label className="flex items-center gap-3 mb-3 cursor-pointer text-sm">
-            <input type="checkbox" checked={autoDub} onChange={e => {
-              setAutoDub(e.target.checked);
-              localStorage.setItem("rainydub:auto", e.target.checked ? "on" : "off");
-            }} />
-            <span>{t("drop.auto")}<small className="block text-[var(--color-muted)]">{t("drop.autoHint")}</small></span>
-          </label>
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }} className="order-1 lg:order-2">
+          <div role="group" aria-label={t("drop.processingMode")} className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
+            <button type="button" onClick={() => chooseAutoMode(true)} disabled={!canAuto} aria-pressed={quickMode}
+              title={!canAuto ? t("drop.autoOnlyVideo") : undefined}
+              className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-colors disabled:opacity-40 ${quickMode ? "border-[var(--color-accent)] bg-[color-mix(in_oklab,var(--color-accent)_10%,var(--color-surface))]" : "border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-accent)]"}`}>
+              <span className="flex items-center gap-2 text-[13px] font-semibold"><AudioLines size={17} className="shrink-0 text-[var(--color-accent)]" />{t("drop.auto")}</span>
+              <span className="text-[11px] leading-snug text-[var(--color-muted)]">{t("drop.autoHint")}</span>
+            </button>
+            <button type="button" onClick={() => chooseAutoMode(false)} aria-pressed={!quickMode}
+              className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-colors ${!quickMode ? "border-[var(--color-accent)] bg-[color-mix(in_oklab,var(--color-accent)_10%,var(--color-surface))]" : "border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-accent)]"}`}>
+              <span className="flex items-center gap-2 text-[13px] font-semibold"><Sliders size={17} className="shrink-0 text-[var(--color-accent)]" />{t("drop.customMode")}</span>
+              <span className="text-[11px] leading-snug text-[var(--color-muted)]">{t("drop.customHint")}</span>
+            </button>
+          </div>
           <div
+            role="button" tabIndex={0} aria-label={t("drop.browse")}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inputRef.current?.click(); } }}
             onDragOver={(e) => { e.preventDefault(); setOver(true); }}
             onDragLeave={() => setOver(false)}
             onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) pickFile(f); }}
@@ -1378,15 +1401,29 @@ function DropZone() {
             </div>
           </div>
           <UrlImport staged={fetched ? fetched.pid : null} onReady={takeFetched} />
-          <div className="mt-3.5 flex items-center justify-center gap-2 text-[12px]">
-            <Languages size={14} className="text-[var(--color-accent-2)]" />
-            <Combobox value={src} onChange={chooseSrc}
-              options={langOptions(DUB_LANGS, i18n.language, [{ value: "auto", label: t("settings.auto"), search: "auto" }])}
-              placeholder={t("voice.langSearch")} noResults={t("voice.noMatch")} size="sm" className="w-[130px]" />
-            <ArrowRight size={12} className="text-[var(--color-muted)]" />
-            <Combobox value={tgt} onChange={chooseTgt}
-              options={langOptions(DUB_LANGS, i18n.language)}
-              placeholder={t("voice.langSearch")} noResults={t("voice.noMatch")} size="sm" className="w-[130px]" />
+          {quickMode ? (
+            file && (
+              <button type="button" onClick={() => void runAutomatic(file)}
+                className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent)] px-4 py-2.5 text-sm font-semibold hover:brightness-105 transition">
+                {t("drop.start")} <ArrowRight size={16} />
+              </button>
+            )
+          ) : (
+            <>
+          <div className="mt-4 grid grid-cols-[minmax(0,1fr)_24px_minmax(0,1fr)] gap-2 items-end">
+            <div role="group" aria-label={t("drop.sourceLang")} className="min-w-0">
+              <span className="mb-1 block text-[12px] font-medium text-[var(--color-text)]">{t("drop.sourceLang")}</span>
+              <Combobox value={src} onChange={chooseSrc}
+                options={langOptions(DUB_LANGS, i18n.language, [{ value: "auto", label: t("settings.auto"), search: "auto" }])}
+                placeholder={t("voice.langSearch")} noResults={t("voice.noMatch")} size="sm" className="w-full" />
+            </div>
+            <ArrowRight size={16} className="mb-2 mx-auto text-[var(--color-muted)]" />
+            <div role="group" aria-label={t("drop.targetLang")} className="min-w-0">
+              <span className="mb-1 block text-[12px] font-medium text-[var(--color-text)]">{t("drop.targetLang")}</span>
+              <Combobox value={tgt} onChange={chooseTgt}
+                options={langOptions(DUB_LANGS, i18n.language)}
+                placeholder={t("voice.langSearch")} noResults={t("voice.noMatch")} size="sm" className="w-full" />
+            </div>
           </div>
           {asrNote
             ? <p className="mt-1 text-center text-[10px] text-[var(--color-accent-2)] leading-tight">{t("comp.asrSwitched", { lang: asrNote })}</p>
@@ -1441,12 +1478,14 @@ function DropZone() {
             );
           })()}
           {/* АУДИО-ВЫХОД (независимо от субтитров) */}
-          <div className="mt-3 flex items-center gap-1.5 text-[11px] uppercase tracking-[0.1em] text-[var(--color-muted)] mb-1">{t("comp.audioLabel")}<span title={t("comp.optionsHelp")} className="cursor-help inline-flex text-[var(--color-muted)] opacity-40 hover:opacity-100 hover:text-[var(--color-accent-2)] transition"><HelpCircle size={12} /></span></div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {([["nodub", Captions, "comp.audioNone", "comp.audioNoneHint"], ["dub", AudioLines, "comp.audioDub", "comp.audioDubHint"], ["voiceover", Mic2, "comp.audioVoiceover", "comp.audioVoiceoverHint"], ["transcribe", FileText, "mode.transcribe", "comp.audioTranscribeHint"]] as const).map(([a, Icon, key, hint]) => (
-              <button key={a} onClick={() => chooseAudio(a)} title={t(hint)}
-                className={`flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg border text-[12px] font-medium transition-colors ${audio === a ? "border-[var(--color-accent)] bg-[color-mix(in_oklab,var(--color-accent)_12%,transparent)] text-[var(--color-text)]" : "border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-muted)] hover:text-[var(--color-text)]"}`}>
-                <Icon size={14} />{t(key)}</button>
+          <div className="mt-4 mb-2 text-[13px] font-semibold">{t("comp.audioLabel")}</div>
+          <div className="grid grid-cols-2 gap-2">
+            {([["dub", AudioLines, "comp.audioDub", "comp.audioDubHint"], ["voiceover", Mic2, "comp.audioVoiceover", "comp.audioVoiceoverHint"], ["nodub", Captions, "comp.audioNone", "comp.audioNoneHint"], ["transcribe", FileText, "mode.transcribe", "comp.audioTranscribeHint"]] as const).map(([a, Icon, key, hint]) => (
+              <button key={a} type="button" onClick={() => chooseAudio(a)} aria-pressed={audio === a}
+                className={`flex flex-col items-start gap-1.5 px-3 py-2.5 rounded-lg border text-left transition-colors ${audio === a ? "border-[var(--color-accent)] bg-[color-mix(in_oklab,var(--color-accent)_12%,transparent)] text-[var(--color-text)]" : "border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-text)] hover:border-[var(--color-accent)]"}`}>
+                <span className="flex items-center gap-1.5 text-[12px] font-semibold"><Icon size={15} className="shrink-0 text-[var(--color-accent)]" />{t(key)}</span>
+                <span className="text-[11px] leading-snug text-[var(--color-muted)]">{t(hint)}</span>
+              </button>
             ))}
           </div>
           {/* Прогрессивное раскрытие (#118): вторичные опции — в свёрнутых аккордеонах, только релевантные режиму.
@@ -1662,6 +1701,8 @@ function DropZone() {
           <button onClick={() => batchRef.current?.click()}
             className="mt-2 w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-2)] text-[var(--color-muted)] text-[13px] font-medium hover:text-[var(--color-text)] hover:border-[#3a414c] transition">
             <FolderDown size={15} />{t("batch.open")}</button>
+            </>
+          )}
           <div className="mt-2 flex items-center justify-center gap-2 text-[12px] text-[var(--color-muted)]">
             <ShieldCheck size={14} className="text-[var(--color-accent-2)]" /> {t("hero.formats")}
           </div>
@@ -3497,7 +3538,7 @@ function Editor() {
           {(() => { const s = document.getElementById("editor-modes-slot"); return s ? createPortal(
           <div className="inline-flex rounded-lg bg-[var(--color-surface-2)] p-0.5 border border-[var(--color-border)] shrink-0">
             {MODES.map(([k, Ic]) => (
-              <button key={k} onClick={() => branch("mode", { value: k })} title={t(`mode.${k}_desc`)} data-mode={k} aria-pressed={mode === k}
+              <button key={k} onClick={() => branch("mode", { value: k })} title={t(`mode.${k}_desc`)} aria-label={t(`mode.${k}`)} data-mode={k} aria-pressed={mode === k}
                 className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[13px] transition-colors ${mode === k ? "bg-[var(--color-accent)] text-[var(--color-on-accent)] font-semibold" : "text-[var(--color-muted)] hover:text-[var(--color-text)]"}`}>
                 <Ic size={15} /> <span className="hidden xl:inline">{t(`mode.${k}`)}</span>
               </button>
@@ -4886,7 +4927,7 @@ function TranscriptView() {
       {(() => { const el = document.getElementById("editor-modes-slot"); return el ? createPortal(
         <div className="inline-flex rounded-lg bg-[var(--color-surface-2)] p-0.5 border border-[var(--color-border)] shrink-0">
           {TR_MODES.map(([k, Ic]) => (
-            <button key={k} onClick={() => switchMode(k)} title={t(`mode.${k}_desc`)} disabled={reanalyzing} data-mode={k} aria-pressed={k === "transcribe"}
+            <button key={k} onClick={() => switchMode(k)} title={t(`mode.${k}_desc`)} aria-label={t(`mode.${k}`)} disabled={reanalyzing} data-mode={k} aria-pressed={k === "transcribe"}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[13px] transition-colors disabled:opacity-50 disabled:cursor-default ${k === "transcribe" ? "bg-[var(--color-accent)] text-[var(--color-on-accent)] font-semibold" : "text-[var(--color-muted)] hover:text-[var(--color-text)]"}`}>
               <Ic size={15} /> <span className="hidden xl:inline">{t(`mode.${k}`)}</span>
             </button>

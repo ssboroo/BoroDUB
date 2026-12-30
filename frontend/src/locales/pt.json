@@ -8,6 +8,12 @@
     "countHint": "Se souber quantas pessoas estão falando, informe esse número. As mesmas vozes serão associadas entre os trechos da gravação."
   },
   "drop": {
+    "processingMode": "Modo de processamento",
+    "customMode": "Processamento personalizado",
+    "customHint": "Escolha os idiomas, o resultado, as vozes e as legendas.",
+    "autoOnlyVideo": "A dublagem automática em mongol exige um vídeo local.",
+    "sourceLang": "Idioma original",
+    "targetLang": "Idioma de destino",
     "auto": "Dublagem automática em mongol",
     "autoHint": "Ao selecionar um vídeo, a dublagem começa com modelos instalados adequados ao dispositivo.",
     "title": "Solte um vídeo para dublar",

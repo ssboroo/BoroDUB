@@ -8,6 +8,12 @@
     "countHint": "If you know how many people are speaking, enter that number. The same voices will be matched across recording sections."
   },
   "drop": {
+    "processingMode": "Processing mode",
+    "customMode": "Custom processing",
+    "customHint": "Choose the languages, output, voices and subtitles yourself.",
+    "autoOnlyVideo": "Automatic Mongolian dubbing requires a local video file.",
+    "sourceLang": "Source language",
+    "targetLang": "Target language",
     "auto": "Automatic Mongolian dubbing",
     "autoHint": "Selecting a video starts dubbing with installed models matched to your device.",
     "title": "Drop a video to dub",
