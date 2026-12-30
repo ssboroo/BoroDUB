@@ -28,6 +28,11 @@ jobs:
           set -euo pipefail
           gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion,headSha,headBranch,workflowName |
             jq -e --arg sha "$EXPECTED_SHA" '.status=="completed" and .conclusion=="success" and .headSha==$sha and .headBranch=="main" and .workflowName=="RainyDUB Windows"'
+          # Do not publish a build that passed only the earlier Cyrillic-output smoke.
+          if ! gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs | jq -e '.jobs | any(.name=="nano-translation-quality" and .conclusion=="success")'; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           version=$(gh api "repos/$GITHUB_REPOSITORY/contents/desktop/src-tauri/tauri.conf.json?ref=$EXPECTED_SHA" --jq .content | base64 -d | jq -r .version)
           if [ "$version" != "4.6.9" ]; then
             echo "publish=false" >> "$GITHUB_OUTPUT"

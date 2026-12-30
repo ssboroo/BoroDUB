@@ -25,7 +25,7 @@ jobs:
           path: out/RainyDUB/
           if-no-files-found: error
           include-hidden-files: true
-  real-translation-smoke:
+  nano-translation-quality:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
@@ -65,16 +65,31 @@ jobs:
               Start-Sleep -Seconds 2
             }
             if (!$ready) { throw 'Model did not become ready' }
-            $body = @{
-              messages = @(@{role='system'; content='Translate into natural Mongolian, using Cyrillic script. Output only the translation.'}, @{role='user'; content='Hello, how are you today?'})
-              max_tokens = 128
-              temperature = 0
-              chat_template_kwargs = @{enable_thinking=$false}
-            } | ConvertTo-Json -Depth 8
-            $reply = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:19091/v1/chat/completions' -Body $body -ContentType 'application/json' -TimeoutSec 300
-            $result = [string]$reply.choices[0].message.content
-            if ([string]::IsNullOrWhiteSpace($result) -or $result -notmatch '[\u0400-\u04FF]') { throw 'No Cyrillic translation was produced' }
-            Write-Host "Real translation smoke passed: $result"
+            $tests = @(
+              @{source='Hello, how are you today?'; patterns=@('сайн|мэнд', 'өнөөдөр|өдөр', 'байна|байв|ямар')},
+              @{source='Please open the door.'; patterns=@('хаалга', 'нээ|онгойл|онгойлго')},
+              @{source='I need a glass of water.'; patterns=@('ус', 'аяга|стакан')}
+            )
+            foreach ($case in $tests) {
+              $body = @{
+                messages = @(
+                  @{role='system'; content='You are an English-to-Mongolian dialogue translator. Translate naturally into spoken Khalkha Mongolian in Cyrillic. Preserve meaning, do not invent words or explanations. Return only the translated sentence.'},
+                  @{role='user'; content=$case.source}
+                )
+                max_tokens = 128
+                temperature = 0
+                chat_template_kwargs = @{enable_thinking=$false}
+              } | ConvertTo-Json -Depth 8
+              $reply = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:19091/v1/chat/completions' -Body $body -ContentType 'application/json' -TimeoutSec 300
+              $result = [string]$reply.choices[0].message.content
+              Write-Host "$($case.source) => $result"
+              foreach ($pattern in $case.patterns) {
+                if ([string]::IsNullOrWhiteSpace($result) -or $result -notmatch $pattern) {
+                  throw "Nano quality gate failed: $($case.source) (required: $pattern)"
+                }
+              }
+            }
+            Write-Host 'Nano translation sanity gate passed; human dialogue evaluation is still required.'
           } finally {
             if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force }
             Get-Content llama-stderr.log -Tail 35
