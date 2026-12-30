@@ -108,6 +108,13 @@ pub fn total_ram() -> u64 {
     sg.total_memory()
 }
 
+/// Current available physical RAM, including reclaimable pages.
+pub fn available_ram() -> u64 {
+    let mut sg = sysinfo().lock().unwrap();
+    sg.refresh_memory();
+    sg.available_memory()
+}
+
 /// Видеопамять карты, на которой считает CUDA, байт (NVML); 0 — карты нет или NVML не ответил. `DUB_STUDIO_SIMULATE_VRAM_GB` подменяет её.
 pub fn total_vram() -> u64 {
     if let Some(bytes) = simulated("DUB_STUDIO_SIMULATE_VRAM_GB") {

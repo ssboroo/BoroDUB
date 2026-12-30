@@ -14,6 +14,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::LlmError;
+pub use recovery::MemoryInfo;
+use recovery::LaunchSettings;
 
 /// Микробатч vision-режима по умолчанию: с запасом больше потолка токенов кадра Gemma 4 (~1100).
 const VISION_UBATCH: u32 = 2048;
@@ -30,7 +32,7 @@ type LogFile = Option<Arc<Mutex<std::fs::File>>>;
 type DeviceLines = Arc<Mutex<Vec<String>>>;
 const DEVICE_MARKERS: [&str; 3] = ["using device", "offloaded", "model buffer size"];
 
-fn drain_to_tail<R: std::io::Read + Send + 'static>(reader: R, tail: LogTail, file: LogFile, devices: DeviceLines) {
+fn drain_to_tail<R: std::io::Read + Send + 'static>(reader: R, tail: LogTail, file: LogFile, devices: DeviceLines) -> std::thread::JoinHandle<()> {
     std::thread::spawn(move || {
         let r = BufReader::new(reader);
         for line in r.lines().map_while(Result::ok) {
@@ -51,7 +53,7 @@ fn drain_to_tail<R: std::io::Read + Send + 'static>(reader: R, tail: LogTail, fi
                 t.push_back(line);
             }
         }
-    });
+    })
 }
 
 fn tail_text(tail: &LogTail) -> String {
@@ -84,6 +86,7 @@ pub struct ServerOpts {
     pub ready_timeout_secs: u64,
     /// Файл, куда дописывается весь вывод сервера (stdout+stderr); None — только хвост в памяти.
     pub log_file: Option<PathBuf>,
+    pub memory: MemoryInfo,
 }
 
 impl ServerOpts {
@@ -97,7 +100,13 @@ impl ServerOpts {
             ubatch: None,
             ready_timeout_secs: 300,
             log_file: None,
+            memory: MemoryInfo::default(),
         }
+    }
+
+    pub fn with_memory(mut self, memory: MemoryInfo) -> Self {
+        self.memory = memory;
+        self
     }
 
     pub fn with_mmproj(mut self, mmproj: impl Into<PathBuf>) -> Self {
@@ -124,6 +133,8 @@ pub struct LlamaServer {
     port: u16,
     base_url: String,
     log_tail: LogTail,
+    readers: Vec<std::thread::JoinHandle<()>>,
+    settings: LaunchSettings,
     _tracked: dub_core::proc::ChildGuard,
 }
 
@@ -173,24 +184,30 @@ impl LlamaServer {
         if !opts.model.is_file() {
             return Err(LlmError::ModelMissing(opts.model.clone()));
         }
-        let mut ngl = std::env::var("DUB_STUDIO_LLAMA_NGL").ok().and_then(|s| s.trim().parse::<i32>().ok()).unwrap_or(opts.n_gpu_layers);
-        let mut retry = false;
+        let vision = opts.mmproj.as_ref().is_some_and(|m| m.is_file());
+        let mut settings = LaunchSettings {
+            layers: std::env::var("DUB_STUDIO_LLAMA_NGL").ok().and_then(|s| s.trim().parse::<i32>().ok()).unwrap_or(opts.n_gpu_layers),
+            ctx: env_u32_pos("DUB_STUDIO_LLAMA_CTX").unwrap_or(opts.ctx_size),
+            ubatch: opts.ubatch.or_else(|| env_u32_pos("DUB_STUDIO_LLAMA_UBATCH")),
+            batch: env_u32_pos("DUB_STUDIO_LLAMA_BATCH"),
+        }.adaptive(opts.memory, vision);
+        tracing::info!("Gemma memory readings {:?}; selected {:?} (vision={vision})", opts.memory, settings);
         loop {
-            match Self::start_once(opts, ngl, retry) {
-                Err(LlmError::ExitedEarly { status, stderr }) if opts.mmproj.is_none() => {
-                    let Some(next) = recovery::next_layers(ngl, &stderr) else {
+            match Self::start_once(opts, settings) {
+                Err(LlmError::ExitedEarly { status, stderr }) => {
+                    let Some(next) = settings.next(opts.memory, vision, &stderr) else {
                         return Err(LlmError::ExitedEarly { status, stderr });
                     };
-                    tracing::warn!("Gemma CUDA allocation failed; retrying translation with {next} GPU layers");
-                    ngl = next;
-                    retry = true;
+                    tracing::warn!("Gemma allocation failed; retrying with {:?} instead of {:?}", next, settings);
+                    settings = next;
                 }
                 result => return result,
             }
         }
     }
 
-    fn start_once(opts: &ServerOpts, ngl: i32, retry: bool) -> Result<Self, LlmError> {
+    fn start_once(opts: &ServerOpts, settings: LaunchSettings) -> Result<Self, LlmError> {
+        let LaunchSettings { layers: ngl, ctx, ubatch, batch } = settings;
         if ngl != 0 {
             let (devices, detail) = list_devices(&opts.bin)?;
             if devices.is_empty() {
@@ -205,7 +222,6 @@ impl LlamaServer {
         //   DUB_STUDIO_LLAMA_NGL   — слои на GPU (-1 все; можно уменьшить, если не хватает VRAM),
         //   DUB_STUDIO_LLAMA_UBATCH/_BATCH — размер батча prefill: ПРЯМОЙ рычаг против «prefill graph»
         //   (граф вычислений prefill масштабируется от ubatch; меньше ubatch = меньше пиковый буфер).
-        let ctx = env_u32_pos("DUB_STUDIO_LLAMA_CTX").unwrap_or(opts.ctx_size);
         let mut cmd = Command::new(&opts.bin);
         cmd.arg("-m")
             .arg(&opts.model)
@@ -236,12 +252,7 @@ impl LlamaServer {
         }
         // Лимит батча prefill против OOM «prefill graph» на слабой RAM. Приоритет: настройка UI
         // (opts.ubatch) -> env DUB_STUDIO_LLAMA_UBATCH -> дефолт llama (не передаём флаг).
-        let ubatch = opts.ubatch.or_else(|| env_u32_pos("DUB_STUDIO_LLAMA_UBATCH"));
-        let batch = env_u32_pos("DUB_STUDIO_LLAMA_BATCH");
-        let (ubatch, batch) = if retry {
-            (Some(ubatch.unwrap_or(128).min(128)), Some(batch.unwrap_or(256).min(256)))
-        } else { (ubatch, batch) };
-        if ngl == 0 && opts.mmproj.is_none() {
+        if ngl == 0 {
             cmd.env("CUDA_VISIBLE_DEVICES", "-1");
         }
         let vision = opts.mmproj.as_ref().is_some_and(|m| m.is_file());
@@ -284,6 +295,7 @@ impl LlamaServer {
                     .open(path)
                     .map_err(|e| LlmError::LogFile { path: path.clone(), error: e.to_string() })?;
                 let _ = writeln!(f, "==== {:?} (port {port})", cmd);
+                let _ = writeln!(f, "Gemma memory profile: {:?}; {:?}", opts.memory, settings);
                 Some(Arc::new(Mutex::new(f)))
             }
             None => None,
@@ -295,11 +307,12 @@ impl LlamaServer {
         let base_url = format!("http://127.0.0.1:{port}");
         let log_tail: LogTail = Arc::new(Mutex::new(VecDeque::new()));
         let devices: DeviceLines = Arc::new(Mutex::new(Vec::new()));
+        let mut readers = Vec::new();
         if let Some(out) = child.stdout.take() {
-            drain_to_tail(out, log_tail.clone(), log_file.clone(), devices.clone());
+            readers.push(drain_to_tail(out, log_tail.clone(), log_file.clone(), devices.clone()));
         }
         if let Some(err) = child.stderr.take() {
-            drain_to_tail(err, log_tail.clone(), log_file.clone(), devices.clone());
+            readers.push(drain_to_tail(err, log_tail.clone(), log_file.clone(), devices.clone()));
         }
 
         let tracked = dub_core::proc::track(child.id());
@@ -308,6 +321,8 @@ impl LlamaServer {
             port,
             base_url,
             log_tail,
+            readers,
+            settings,
             _tracked: tracked,
         };
         srv.wait_ready(opts.ready_timeout_secs)?;
@@ -335,6 +350,12 @@ impl LlamaServer {
         loop {
             // Процесс упал -> не ждём таймаут впустую.
             if let Ok(Some(status)) = self.child.try_wait() {
+                // The process has closed its pipes. Read the final allocation error before classifying the exit.
+                for reader in self.readers.drain(..) {
+                    if reader.join().is_err() {
+                        tracing::warn!("llama-server log reader stopped unexpectedly");
+                    }
+                }
                 return Err(LlmError::ExitedEarly { status: status.to_string(), stderr: tail_text(&self.log_tail) });
             }
             match client.get(&health).send() {
@@ -359,6 +380,18 @@ impl LlamaServer {
 
     pub fn base_url(&self) -> &str {
         &self.base_url
+    }
+
+    /// The effective launch limits for progress and diagnostics.
+    pub fn launch_summary(&self) -> String {
+        let mut summary = format!("-c {} -ngl {}", self.settings.ctx, self.settings.layers);
+        if let Some(ub) = self.settings.ubatch {
+            summary.push_str(&format!(" -ub {ub}"));
+        }
+        if let Some(batch) = self.settings.batch {
+            summary.push_str(&format!(" -b {}", batch.max(self.settings.ubatch.unwrap_or(0))));
+        }
+        summary
     }
 
     pub fn port(&self) -> u16 {

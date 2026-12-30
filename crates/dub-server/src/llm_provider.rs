@@ -8,7 +8,7 @@
 use std::path::Path;
 
 use dub_llm::openrouter::Capability;
-use dub_llm::{ChatClient, LlamaServer, ServerOpts};
+use dub_llm::{ChatClient, LlamaServer, MemoryInfo, ServerOpts};
 
 use crate::localize::Localize;
 use crate::models::LlmBackend;
@@ -54,7 +54,7 @@ impl LlmProvider {
     /// Кто отвечает — для строк прогресса.
     pub fn describe(&self) -> String {
         match self {
-            LlmProvider::Local { .. } => "Gemma (llama-server)".to_string(),
+            LlmProvider::Local { _server, .. } => format!("Gemma (llama-server; {})", _server.launch_summary()),
             LlmProvider::Remote { label, .. } => label.clone(),
         }
     }
@@ -91,6 +91,13 @@ fn start_gemma(o: &LlmOpen, with_mmproj: bool) -> Result<LlmProvider, String> {
     }
     // Gemma does not share the card with the voicing model the process keeps
     crate::tts_host::unload();
+    let hw = crate::hw::snapshot();
+    opts = opts.with_memory(MemoryInfo {
+        total_ram_mib: crate::hw::total_ram() >> 20,
+        available_ram_mib: crate::hw::available_ram() >> 20,
+        total_vram_mib: crate::hw::total_vram() >> 20,
+        free_vram_mib: hw.free_vram >> 20,
+    });
     let server = LlamaServer::start(&opts).map_err(|e| e.localize())?;
     let client = ChatClient::new(server.base_url()).map_err(|e| t!("llm-chat-client", error = e.localize()))?;
     Ok(LlmProvider::Local { _server: server, client })
@@ -226,13 +233,21 @@ pub fn open_pair(o: &LlmOpen) -> Result<LlmPair, String> {
     let vision_backend = crate::models::llm_backend(o.models_root, "vision");
     if text_backend == LlmBackend::Local && vision_backend == LlmBackend::Local {
         let with_mmproj = o.mmproj.is_file();
-        let text = start_gemma(o, with_mmproj)?;
-        let vision = if with_mmproj {
-            VisionSlot::Shared
-        } else {
-            VisionSlot::Missing(t!("llm-mmproj-missing", path = o.mmproj.display().to_string()))
-        };
-        return Ok(LlmPair { text, vision });
+        if with_mmproj {
+            match start_gemma(o, true) {
+                Ok(text) => return Ok(LlmPair { text, vision: VisionSlot::Shared }),
+                Err(reason) => {
+                    tracing::warn!("Gemma vision startup failed, continuing with text only: {reason}");
+                    let text = start_gemma(o, false)?;
+                    return Ok(LlmPair { text, vision: VisionSlot::Missing(reason) });
+                }
+            }
+        }
+        let text = start_gemma(o, false)?;
+        return Ok(LlmPair {
+            text,
+            vision: VisionSlot::Missing(t!("llm-mmproj-missing", path = o.mmproj.display().to_string())),
+        });
     }
     let text = open(o, LlmMode::Text)?;
     let vision = match open(o, LlmMode::Vision) {

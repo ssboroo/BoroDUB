@@ -2,6 +2,8 @@
 
 ### Fixed
 
+- **Adaptive Gemma memory usage:** Detect physical RAM and available GPU memory, reduce context and prefill on constrained systems, retry allocation failures with bounded limits, and continue translation without vision when the vision server cannot start. The selected limits and failure reason are logged.
+
 - Retry local translation with fewer GPU layers and then on CPU when Gemma cannot allocate CUDA memory.
 
 ### Added
