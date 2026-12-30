@@ -2,7 +2,7 @@
 AppId=RainyStudio.RainyDUB
 AppName=RainyDUB
 AppPublisher=Rainy Studio
-AppVersion=4.6.7
+AppVersion=4.6.8
 DefaultDirName={localappdata}\Programs\RainyDUB
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible

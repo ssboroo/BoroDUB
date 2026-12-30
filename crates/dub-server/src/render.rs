@@ -693,7 +693,45 @@ fn prune_higgs_cache(cache: &Path, keeps: Duration) {
     }
 }
 
+/// A 16 GiB machine, or a machine with little commit space, needs shorter Higgs
+/// reference prompts and a clean audio server. This does not change the chosen voice model.
+fn higgs_memory_tight() -> bool {
+    crate::hw::total_ram() <= 17 * (1 << 30)
+        || crate::hw::available_ram() < 4 * (1 << 30)
+        || crate::hw::commit_headroom().is_some_and(|n| n < 4 * (1 << 30))
+}
+
+fn higgs_allocation_failure(e: &acpp_server::AcppError) -> bool {
+    let msg = e.to_string().to_ascii_lowercase();
+    ["bad allocation", "bad_alloc", "out of memory", "failed to allocate", "unable to allocate", "cuda_error_out_of_memory"]
+        .iter().any(|word| msg.contains(word))
+}
+
+/// The cached reference is already 24 kHz mono with a length aligned to the codec.
+/// Only truncate a separate cache file, never the source or a project reference.
+/// A transcript of the original recording would not match the cropped audio.
+fn higgs_limited_reference(reference: &Path, seconds: u32) -> Result<(PathBuf, bool), String> {
+    let (mut samples, rate) = wavio::read_mono_f32(reference)?;
+    let limit = seconds as usize * rate as usize;
+    if samples.len() <= limit {
+        return Ok((reference.to_path_buf(), false));
+    }
+    samples.truncate(limit);
+    let dst = reference.with_extension(format!("{}s.wav", seconds));
+    dub_core::atomic::write(&dst, &wavio::encode_wav(&samples, rate as i32, 1))
+        .map_err(|e| format!("{}: {e}", dst.display()))?;
+    Ok((dst, true))
+}
+
 fn load_higgs(repo_root: &Path, models_root: &Path) -> Result<HiggsServer, String> {
+    let low_memory = higgs_memory_tight();
+    if low_memory {
+        // Recognition and diarization have finished; release process allocations, not just model weights.
+        crate::acpp::stop();
+    } else {
+        crate::acpp::unload(&[crate::acpp::PARAKEET, crate::acpp::NEMOTRON, crate::acpp::DIAR,
+            crate::acpp::CRISPERWHISPER]);
+    }
     // the build of the voicing device (`tts_backend`, else `local_backend`; «auto»: the card's CUDA build, else Vulkan
     // on a card of another make, else the processor), as Speech Studio voices
     let build = crate::acpp::build_for(crate::models::server_choice(models_root, "tts_backend")).map_err(|_| {
@@ -715,6 +753,7 @@ fn load_higgs(repo_root: &Path, models_root: &Path) -> Result<HiggsServer, Strin
         cancel: Arc::new(AtomicBool::new(false)),
         running: Arc::new(AtomicBool::new(false)),
         spoke: AtomicBool::new(false),
+        low_memory: AtomicBool::new(low_memory),
         repo_root: repo_root.to_path_buf(),
         models_root: models_root.to_path_buf(),
         build,
@@ -733,6 +772,7 @@ pub struct HiggsServer {
     running: Arc<AtomicBool>,
     /// A phrase of this render came out: from then on a failed phrase is that phrase's, not the engine's.
     spoke: AtomicBool,
+    low_memory: AtomicBool,
     /// Where its server is started again from when it ends before a phrase's first piece.
     repo_root: PathBuf,
     models_root: PathBuf,
@@ -750,21 +790,25 @@ impl HiggsServer {
     fn speak(&self, text: &str, lang: &str, ref_wav: &str, ref_text: Option<&str>, opts: &str) -> Result<(Vec<f32>, i32), String> {
         let options = higgs_options(opts, text, lang)?;
         let reference = higgs_reference(&higgs_cache(&self.repo_root), Path::new(ref_wav))?;
-        let req = acpp_server::SpeechRequest {
+        let low_memory = self.low_memory.load(Ordering::SeqCst);
+        let (initial_ref, cropped) = if low_memory {
+            higgs_limited_reference(&reference, 4)?
+        } else { (reference.clone(), false) };
+        let mut req = acpp_server::SpeechRequest {
             model: crate::acpp::HIGGS.to_string(),
             input: text.to_string(),
-            voice_ref: Some(acpp_server::VoiceRef::Path(reference)),
-            reference_text: ref_text.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string),
+            voice_ref: Some(acpp_server::VoiceRef::Path(initial_ref)),
+            reference_text: if cropped { None } else { ref_text.map(str::trim).filter(|t| !t.is_empty()).map(str::to_string) },
             language: None,
             options,
             stall: HIGGS_STALL,
         };
         self.cancel.store(false, Ordering::SeqCst);
         self.running.store(true, Ordering::SeqCst);
-        let ask = |server: &acpp_server::Server, samples: &mut Vec<f32>| {
+        let ask = |server: &acpp_server::Server, req: &acpp_server::SpeechRequest, samples: &mut Vec<f32>| {
             server.speech_rate(&req.model).and_then(|rate| {
                 server
-                    .speech_stream(&req, &self.cancel, &mut |d| {
+                    .speech_stream(req, &self.cancel, &mut |d| {
                         samples.extend_from_slice(d);
                         acpp_server::Flow::Continue
                     })
@@ -772,7 +816,42 @@ impl HiggsServer {
             })
         };
         let mut samples = Vec::new();
-        let mut r = ask(&self.server(), &mut samples);
+        let mut r = ask(&self.server(), &req, &mut samples);
+        if r.as_ref().err().is_some_and(higgs_allocation_failure) && !self.cancel.load(Ordering::SeqCst) {
+            // A 200 stream_error is still an allocation failure even when the server process is alive.
+            // Throw away partial output, reclaim the failed process and retry the entire phrase once.
+            tracing::warn!("Higgs allocation failure; restarting audio server with a two-second reference (RAM free {} MiB, commit free {:?} MiB)",
+                crate::hw::available_ram() >> 20, crate::hw::commit_headroom().map(|v| v >> 20));
+            self.low_memory.store(true, Ordering::SeqCst);
+            self.server().kill();
+            let recovery = (|| -> Result<_, String> {
+                let (short, cropped) = higgs_limited_reference(&reference, 2)?;
+                req.voice_ref = Some(acpp_server::VoiceRef::Path(short));
+                if cropped { req.reference_text = None; }
+                crate::acpp::server(&self.repo_root, &self.models_root, self.build, crate::acpp::HIGGS)
+            })();
+            match recovery {
+                Ok(fresh) => {
+                    *self.server.lock().unwrap_or_else(|p| p.into_inner()) = fresh.clone();
+                    samples.clear();
+                    r = ask(&fresh, &req, &mut samples);
+                }
+                Err(reason) => {
+                    self.running.store(false, Ordering::SeqCst);
+                    crate::tts_host::unload();
+                    return Err(format!("{ENGINE_FAILED}: {reason}"));
+                }
+            }
+            if r.as_ref().err().is_some_and(higgs_allocation_failure) {
+                self.server().kill();
+                self.running.store(false, Ordering::SeqCst);
+                crate::tts_host::unload();
+                let reason = r.unwrap_err();
+                return Err(format!("{ENGINE_FAILED}: {} (RAM free {} MiB, commit free {:?} MiB; Higgs Q4_K_M, Windows page file)",
+                    crate::acpp::localize(&reason), crate::hw::available_ram() >> 20,
+                    crate::hw::commit_headroom().map(|v| v >> 20)));
+            }
+        }
         if let Err(e) = &r {
             let gone = !matches!(e, acpp_server::AcppError::Cancelled | acpp_server::AcppError::Stalled { .. });
             if let (true, Err(died)) = (gone, self.server().check_alive()) {
@@ -784,7 +863,7 @@ impl HiggsServer {
                 match crate::acpp::server(&self.repo_root, &self.models_root, self.build, crate::acpp::HIGGS) {
                     Ok(fresh) => {
                         *self.server.lock().unwrap_or_else(|p| p.into_inner()) = fresh.clone();
-                        r = ask(&fresh, &mut samples);
+                        r = ask(&fresh, &req, &mut samples);
                     }
                     Err(start) => {
                         self.running.store(false, Ordering::SeqCst);
@@ -5053,6 +5132,14 @@ mod tests {
 
     /// Higgs takes its seed and cap from the attempt but samples as audio.cpp gives the model, and asks for the sound
     /// at the cap instead of an error.
+    #[test]
+    fn a_higgs_allocation_error_is_detected_even_on_http_200() {
+        let oom = acpp_server::AcppError::Server { status: 200, kind: "stream_error".into(), message: "bad allocation".into() };
+        assert!(higgs_allocation_failure(&oom));
+        let unrelated = acpp_server::AcppError::Server { status: 200, kind: "stream_error".into(), message: "max_tokens reached".into() };
+        assert!(!higgs_allocation_failure(&unrelated));
+    }
+
     #[test]
     fn a_higgs_attempt_keeps_its_seed_and_cap_and_samples_as_the_model() {
         let o = higgs_options(r#"{"temperature":0.10,"top_p":0.90,"top_k":50,"max_tokens":182,"seed":2002}"#, "Да.", "ru").unwrap();

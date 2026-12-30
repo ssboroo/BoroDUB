@@ -80,7 +80,7 @@ pub fn release_local_models() {
 
 pub fn is_allocation_failure(reason: &str) -> bool {
     let log = reason.to_ascii_lowercase();
-    ["out of memory", "failed to allocate", "unable to allocate", "std::bad_alloc",
+    ["out of memory", "failed to allocate", "unable to allocate", "bad_alloc", "bad allocation", "ctx->mem_buffer != null",
         "paging file is too small", "cuda_error_out_of_memory", "failed to create context"]
         .iter().any(|word| log.contains(*word))
 }
@@ -305,6 +305,15 @@ pub fn open_pair(o: &LlmOpen) -> Result<LlmPair, String> {
     if text_backend == LlmBackend::Local && vision_backend == LlmBackend::Local {
         let with_mmproj = o.mmproj.is_file();
         if with_mmproj {
+            release_local_models();
+            if crate::hw::available_ram() < 2 * (1 << 30)
+                || crate::hw::commit_headroom().is_some_and(|n| n < 3 * (1 << 30)) {
+                let reason = format!("Vision disabled to preserve memory (RAM free {} MiB, commit free {:?} MiB)",
+                    crate::hw::available_ram() >> 20, crate::hw::commit_headroom().map(|n| n >> 20));
+                tracing::warn!("{reason}");
+                let text = start_gemma(o, false)?;
+                return Ok(LlmPair { text, vision: VisionSlot::Missing(reason) });
+            }
             match start_gemma(o, true) {
                 Ok(text) => return Ok(LlmPair { text, vision: VisionSlot::Shared }),
                 Err(reason) => {
