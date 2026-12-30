@@ -466,7 +466,7 @@
   "providers": {
     "hybridMode": "Modo de memória híbrida",
     "hybridAuto": "Automático — conforme a memória disponível",
-    "hybridRainy": "RAINY LLM 4B (MN)",
+    "hybridRainy": "RAINY LLM 4B (mongol)",
     "hybridMadlad": "MADLAD INT8 (inglês ↔ mongol)",
     "hybridQuality": "Qualidade — Gemma 12B",
     "hybridSpeed": "Velocidade — Gemma E2B",

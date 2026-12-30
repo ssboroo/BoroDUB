@@ -458,7 +458,7 @@
   "providers": {
     "hybridMode": "混合内存模式",
     "hybridAuto": "智能自动 — 根据可用内存调整",
-    "hybridRainy": "RAINY LLM 4B (MN)",
+    "hybridRainy": "RAINY LLM 4B（蒙古语）",
     "hybridMadlad": "MADLAD INT8（英语 ↔ 蒙古语）",
     "hybridQuality": "质量 — Gemma 12B",
     "hybridSpeed": "速度 — Gemma E2B",
