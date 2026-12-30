@@ -16,6 +16,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Build RainyDUB and run the interface tests
         shell: pwsh
         run: ./build-rainydub.ps1
@@ -27,70 +30,27 @@ jobs:
           include-hidden-files: true
   nano-translation-quality:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
     steps:
-      - name: Download pinned CPU runtime and compact model
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install ctranslate2==4.9.5 sentencepiece==0.2.3 tokenizers==0.22.1
+      - name: Real offline CPU translation using shipping worker
+        run: python scripts/benchmark_mongolian_mt.py madlad --out result.json
+      - name: Enforce sanity gate
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          Set-Location $env:RUNNER_TEMP
-          curl.exe -fL --retry 3 -o llama.zip "https://github.com/ggml-org/llama.cpp/releases/download/b12248/llama-b12248-bin-win-cpu-x64.zip"
-          if ($LASTEXITCODE -ne 0) { throw 'Runtime download failed' }
-          if ((Get-FileHash llama.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb306bfd390f8782c0acaba490505d12f07392791b48f1dd039387a5bacf1181') { throw 'Runtime checksum mismatch' }
-          Expand-Archive llama.zip -DestinationPath llama
-          curl.exe -fL --retry 3 -o rainy-llm.gguf "https://huggingface.co/boroo1212/rainy-dive-lens-4b-v1-GGUF/resolve/adc275e69b14779ab4f2bfb04387f6ef84e7d434/Qwen3-4B.Q4_K_M.gguf"
-          if ($LASTEXITCODE -ne 0) { throw 'Model download failed' }
-          if ((Get-Item rainy-llm.gguf).Length -ne 2497288544) { throw 'Model file size mismatch' }
-          if ((Get-FileHash rainy-llm.gguf -Algorithm SHA256).Hash.ToLowerInvariant() -ne '1edcee29df8620d7b64b5069a54c0501fb9e1b5c71277247b2b0534ab3c98b51') { throw 'Model checksum mismatch' }
-      - name: Generate a real Mongolian translation on CPU
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          Set-Location $env:RUNNER_TEMP
-          $exe = Get-ChildItem llama -Recurse -Filter llama-server.exe | Select-Object -First 1
-          if (!$exe) { throw 'llama-server.exe missing' }
-          $help = (& $exe.FullName --help 2>&1 | Out-String)
-          Write-Host ('Optional fit margin supported: ' + ($help -match '--fit-target'))
-          Write-Host ('Explicit mmap flag supported: ' + ($help -match '--mmap'))
-          $model = (Resolve-Path rainy-llm.gguf).Path
-          $proc = Start-Process -FilePath $exe.FullName -ArgumentList @('-m', ('"' + $model + '"'), '-ngl', '0', '-c', '3072', '-ub', '64', '-b', '128', '--flash-attn', 'on', '--parallel', '1', '--jinja', '--host', '127.0.0.1', '--port', '19091') -PassThru -RedirectStandardOutput llama-stdout.log -RedirectStandardError llama-stderr.log
-          try {
-            $ready = $false
-            for ($i=0; $i -lt 180; $i++) {
-              if ($proc.HasExited) { throw "LLM exited with code $($proc.ExitCode)" }
-              try {
-                $health = Invoke-RestMethod -Uri 'http://127.0.0.1:19091/health' -TimeoutSec 3
-                if ($health.status -eq 'ok') { $ready = $true; break }
-              } catch {}
-              Start-Sleep -Seconds 2
-            }
-            if (!$ready) { throw 'Model did not become ready' }
-            $tests = @(
-              @{source='Hello, how are you today?'; patterns=@('сайн|мэнд', 'өнөөдөр|өдөр', 'байна|байв|ямар')},
-              @{source='Please open the door.'; patterns=@('хаалга', 'нээ|онгойл|онгойлго')},
-              @{source='I need a glass of water.'; patterns=@('ус', 'аяга|стакан')}
-            )
-            foreach ($case in $tests) {
-              $body = @{
-                messages = @(
-                  @{role='system'; content='You are an English-to-Mongolian dialogue translator. Translate naturally into spoken Khalkha Mongolian in Cyrillic. Preserve meaning, do not invent words or explanations. Return only the translated sentence.'},
-                  @{role='user'; content=$case.source}
-                )
-                max_tokens = 128
-                temperature = 0
-                chat_template_kwargs = @{enable_thinking=$false}
-              } | ConvertTo-Json -Depth 8
-              $reply = Invoke-RestMethod -Method Post -Uri 'http://127.0.0.1:19091/v1/chat/completions' -Body $body -ContentType 'application/json' -TimeoutSec 300
-              $result = [string]$reply.choices[0].message.content
-              Write-Host "$($case.source) => $result"
-              foreach ($pattern in $case.patterns) {
-                if ([string]::IsNullOrWhiteSpace($result) -or $result -notmatch $pattern) {
-                  throw "Nano quality gate failed: $($case.source) (required: $pattern)"
-                }
-              }
-            }
-            Write-Host 'Nano translation sanity gate passed; human dialogue evaluation is still required.'
-          } finally {
-            if (!$proc.HasExited) { Stop-Process -Id $proc.Id -Force }
-            Get-Content llama-stderr.log -Tail 35
+          $report = Get-Content result.json -Raw -Encoding UTF8 | ConvertFrom-Json
+          if ($report.keyword_pass -lt 10 -or @($report.rows | Select-Object -First 3 | Where-Object { -not $_.keyword_sanity }).Count -gt 0) {
+            throw "MADLAD sanity gate failed: $($report.keyword_pass)/$($report.total)"
           }
+          Write-Host "MADLAD sanity passed; native-speaker review remains required."
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: madlad-quality
+          path: result.json

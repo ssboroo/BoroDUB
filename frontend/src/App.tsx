@@ -461,7 +461,7 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
           <>
             {/* Higgs and Supertonic run in the audio.cpp server on the build of this device, Qwen3-TTS on its backend module */}
             {ttsPick !== "drama3" && backendTabs("tts_backend")}
-            {variantPicker(ttsPick === "drama3" ? "Fish Audio Drama 3" : isQwenTts(ttsPick) ? "Qwen3-TTS 1.7B" : ttsPick === "supertonic3" ? "Supertonic 3" : ttsPick === "audio8" ? "Audio8 TTS" : "Higgs Audio v3", ["", "auto", "rainy"].includes(selv("mt_mode")) ? ["higgs-q4_k_m"] : TTS_IDS, TTS_VARIANT_I18N)}
+            {variantPicker(ttsPick === "drama3" ? "Fish Audio Drama 3" : isQwenTts(ttsPick) ? "Qwen3-TTS 1.7B" : ttsPick === "supertonic3" ? "Supertonic 3" : ttsPick === "audio8" ? "Audio8 TTS" : "Higgs Audio v3", ["", "auto", "rainy", "madlad"].includes(selv("mt_mode")) ? ["higgs-q4_k_m"] : TTS_IDS, TTS_VARIANT_I18N)}
             {ttsPick === "drama3" && (
               <div className="px-2.5 py-2 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)]">
                 <div className="flex items-center gap-2">
@@ -529,10 +529,9 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
         <LlmProviders selection={cap?.selection} hasOrKey={hasOrKey} onChanged={loadCap} />
         {needsGemma && (
           <>
-            {rowOf("rainy-llm")}
+            {["", "auto", "madlad"].includes(selv("mt_mode")) ? <>{rowOf("madlad-mn")}{rowOf("madlad-runtime")}</> : <>{selv("mt_mode") === "rainy" && rowOf("rainy-llm")}{rowOf("llama")}</>}
             {selv("mt_mode") === "quality" && variantPicker("Gemma-4 QAT + vision", ["gemma", "gemma-q5_0", "gemma-q6_k", "gemma-q8_0"])}
             {selv("mt_mode") === "speed" && rowOf("gemma-e2b")}
-            {rowOf("llama")}
             {status.llamaNote && <p className="text-[11px] text-[var(--color-muted)] px-1">{status.llamaNote}</p>}
           </>
         )}

@@ -155,6 +155,7 @@ export default function LlmProviders({ selection, hasOrKey, onChanged }: {
           <select id="hybrid-mode" value={sel("mt_mode") || "auto"} className={selectCls}
             onChange={(e) => { void set("mt_mode", e.target.value); }}>
             <option value="auto">{t("providers.hybridAuto")}</option>
+            <option value="madlad">{t("providers.hybridMadlad")}</option>
             <option value="rainy">{t("providers.hybridRainy")}</option>
             <option value="quality">{t("providers.hybridQuality")}</option>
             <option value="speed">{t("providers.hybridSpeed")}</option>

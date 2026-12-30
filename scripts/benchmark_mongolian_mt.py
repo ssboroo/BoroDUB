@@ -2,6 +2,7 @@
 import argparse, hashlib, json, re, time, urllib.request, zipfile, tempfile, pathlib
 import ctranslate2, sentencepiece
 from tokenizers import Tokenizer
+from madlad_worker import translate_lines
 
 CASES = [
  ("Hello, how are you today?", "Сайн байна уу, өнөөдөр та яаж байна?", [r"сайн|мэнд",r"өнөөдөр|өдөр"]),
@@ -41,22 +42,22 @@ def main():
             prefix="https://huggingface.co/Tsengel-mn/madlad400-3b-mongolian-ct2-int8/resolve/e6e058a4f055788c03154bd1d9af79e0de3fae62/"
             hashes={"model.bin":"de0d8323dd193054e14e2126fd937411a32508e5a23b29e064d3b8cd0e5f0726","tokenizer.json":"6dfcabdc5984bd1d2eca11f40607e52d95fb629e2cf182a365ac787ffadfa35e"}
             for name in ["model.bin","config.json","shared_vocabulary.json","tokenizer.json","tokenizer_config.json"]: fetch(prefix+name,root/name,hashes.get(name))
-            model=root; tok=Tokenizer.from_file(str(root/"tokenizer.json"))
-            encode=lambda text: ["<2mn>"]+tok.encode(text,add_special_tokens=False).tokens+["</s>"]
-            def decode(tokens):
-                ids=[tok.token_to_id(t) for t in tokens if t not in {"</s>","<s>","<2mn>"}]
-                if any(i is None for i in ids): raise RuntimeError("unknown output token")
-                return tok.decode(ids,skip_special_tokens=True)
+            model=root
             compute="int8"
         download_s=time.monotonic()-started
         load_start=time.monotonic()
-        tr=ctranslate2.Translator(str(model),device="cpu",compute_type=compute,intra_threads=4)
-        load_s=time.monotonic()-load_start
-        start=time.monotonic()
-        outputs=tr.translate_batch([encode(text) for text,_,_ in CASES],beam_size=4,max_decoding_length=128)
+        if args.model=="madlad":
+            load_s=None  # shipping worker measures load and inference together
+            start=time.monotonic()
+            outputs=translate_lines(model,"en","mn",[text for text,_,_ in CASES])
+        else:
+            tr=ctranslate2.Translator(str(model),device="cpu",compute_type=compute,intra_threads=4)
+            load_s=time.monotonic()-load_start
+            start=time.monotonic()
+            outputs=[decode(x.hypotheses[0]) for x in tr.translate_batch([encode(text) for text,_,_ in CASES],beam_size=4,max_decoding_length=128)]
         rows=[]
         for (text,reference,checks),out in zip(CASES,outputs):
-            output=decode(out.hypotheses[0]); ok=all(re.search(p,output,re.I) for p in checks)
+            output=out; ok=all(re.search(p,output,re.I) for p in checks)
             rows.append(dict(source=text,reference=reference,output=output,keyword_sanity=ok))
             print(f"{'PASS' if ok else 'REVIEW'} {text} => {output}",flush=True)
         data=dict(model=args.model,download_seconds=download_s,load_seconds=load_s,inference_seconds=time.monotonic()-start,keyword_pass=sum(x["keyword_sanity"] for x in rows),total=len(rows),rows=rows)

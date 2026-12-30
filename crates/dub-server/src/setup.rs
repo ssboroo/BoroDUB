@@ -1003,6 +1003,34 @@ pub fn manifest() -> Vec<Component> {
             external_url: None,
         },
         Component {
+            id: "madlad-mn",
+            name: "MADLAD Mongolian INT8 (EN ↔ MN)".into(),
+            purpose: "Offline machine translation · English ↔ Mongolian".into(),
+            requirement: Requirement::Optional,
+            delivery: Delivery::Download,
+            size: 2971981756,
+            files: &[
+                FileSpec { url: "https://huggingface.co/Tsengel-mn/madlad400-3b-mongolian-ct2-int8/resolve/e6e058a4f055788c03154bd1d9af79e0de3fae62/model.bin", dest_rel: "models/mt-madlad-mn/model.bin", size: 2949874500, sha256: "de0d8323dd193054e14e2126fd937411a32508e5a23b29e064d3b8cd0e5f0726", extract: Extract::None },
+                FileSpec { url: "https://huggingface.co/Tsengel-mn/madlad400-3b-mongolian-ct2-int8/resolve/e6e058a4f055788c03154bd1d9af79e0de3fae62/config.json", dest_rel: "models/mt-madlad-mn/config.json", size: 224, sha256: "90fb54962455a4e0a0bc7235c0f063d7e46d9c1a1ae003af8059809abd6aeece", extract: Extract::None },
+                FileSpec { url: "https://huggingface.co/Tsengel-mn/madlad400-3b-mongolian-ct2-int8/resolve/e6e058a4f055788c03154bd1d9af79e0de3fae62/shared_vocabulary.json", dest_rel: "models/mt-madlad-mn/shared_vocabulary.json", size: 5477099, sha256: "c327551ce3ca6efc7b437e11a267f79979893332dda8a1d146e2c950815193f8", extract: Extract::None },
+                FileSpec { url: "https://huggingface.co/Tsengel-mn/madlad400-3b-mongolian-ct2-int8/resolve/e6e058a4f055788c03154bd1d9af79e0de3fae62/tokenizer.json", dest_rel: "models/mt-madlad-mn/tokenizer.json", size: 16629562, sha256: "6dfcabdc5984bd1d2eca11f40607e52d95fb629e2cf182a365ac787ffadfa35e", extract: Extract::None },
+                FileSpec { url: "https://huggingface.co/Tsengel-mn/madlad400-3b-mongolian-ct2-int8/resolve/e6e058a4f055788c03154bd1d9af79e0de3fae62/tokenizer_config.json", dest_rel: "models/mt-madlad-mn/tokenizer_config.json", size: 371, sha256: "6691b47a91a0c628ac013d3ffc8376f33fab8518fc3466fe425ccdd8fe7d5ba5", extract: Extract::None },
+            ],
+            markers: &[Marker { rel: "models/mt-madlad-mn/model.bin", expect: 2949874500 }, Marker { rel: "models/mt-madlad-mn/config.json", expect: 224 }, Marker { rel: "models/mt-madlad-mn/shared_vocabulary.json", expect: 5477099 }, Marker { rel: "models/mt-madlad-mn/tokenizer.json", expect: 16629562 }, Marker { rel: "models/mt-madlad-mn/tokenizer_config.json", expect: 371 }],
+            external_url: None,
+        },
+        Component {
+            id: "madlad-runtime",
+            name: "MADLAD CTranslate2 CPU".into(),
+            purpose: "Offline translation engine".into(),
+            requirement: Requirement::Optional,
+            delivery: Delivery::Bundled,
+            size: 0,
+            files: &[],
+            markers: &[Marker { rel: "tools/madlad/python.exe", expect: 0 }, Marker { rel: "tools/madlad/madlad_worker.py", expect: 0 }],
+            external_url: None,
+        },
+        Component {
             id: "rainy-llm",
             name: "RAINY LLM 4B Q4_K_M (Mongolian, text-only)".into(),
             purpose: t!("setup-comp-gemma-purpose"),
@@ -1755,6 +1783,7 @@ fn vram_estimate(id: &str) -> u64 {
         "gemma" => gb(8.5),
         "gemma-e2b" => gb(5.5),
         "rainy-llm" => gb(3.5),
+        "madlad-mn" => 0, // CPU INT8 runtime, no GPU required
         "gemma-q5_0" => gb(9.9),
         "gemma-q6_k" => gb(11.2),
         "gemma-q8_0" => gb(14.0),
@@ -2445,7 +2474,7 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
         if c.requirement != Requirement::Required {
             continue;
         }
-        let is_gemma = c.id.starts_with("gemma") || c.id == "rainy-llm" || c.id == "llama";
+        let is_gemma = c.id.starts_with("gemma") || ["rainy-llm", "madlad-mn", "madlad-runtime", "llama"].contains(&c.id.as_str());
         let is_higgs = c.id.starts_with("higgs");
         let is_asr = c.id.starts_with("parakeet") || c.id.starts_with("crisperwhisper") || c.id == "langid" || c.id.starts_with("transcribe-engine");
         if (cloud_llm && is_gemma) || (cloud_tts && is_higgs) || (cloud_asr && is_asr) {
@@ -2455,9 +2484,15 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
     if !cloud_llm {
         let preferred = crate::models::preferred_mt_component(&mroot, &crate::models::load_selection(&mroot));
         for c in &mut comps {
-            if c.id.starts_with("gemma") || c.id == "rainy-llm" {
+            if c.id.starts_with("gemma") || ["rainy-llm", "madlad-mn"].contains(&c.id.as_str()) {
                 c.requirement = if c.id == preferred { Requirement::Required } else { Requirement::Optional };
             }
+        }
+    }
+    if !cloud_llm && crate::models::madlad_selected(&crate::models::load_selection(&mroot)) {
+        for c in &mut comps {
+            if c.id == "llama" { c.requirement = Requirement::Optional; }
+            if c.id == "madlad-runtime" { c.requirement = Requirement::Required; }
         }
     }
     if !cloud_tts {
@@ -2493,9 +2528,9 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
     installed_variant_covers_group(&mut comps);
     // Nano requires its own selected weights even if a previous installation still has a large Higgs variant.
     let sel = crate::models::load_selection(&mroot);
-    if matches!(crate::models::mt_mode(&sel), "auto" | "rainy") {
+    if matches!(crate::models::mt_mode(&sel), "auto" | "rainy" | "madlad") {
         for c in &mut comps {
-            if !cloud_llm && c.id == "rainy-llm" {
+            if !cloud_llm && c.id == crate::models::preferred_mt_component(&mroot, &sel) {
                 c.requirement = Requirement::Required;
                 // The hybrid engine can use RAM/CPU if the GPU is small.
                 c.fits_vram = None;

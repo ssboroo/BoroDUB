@@ -48,6 +48,7 @@ mod llm_provider;
 mod localize;
 mod mcp;
 mod media;
+mod madlad;
 mod models;
 mod ocr;
 mod openrouter;
@@ -1064,7 +1065,8 @@ fn ensure_job_components(
     if translating && local_llm {
         crate::llm_provider::release_local_models();
         let gemma = models::preferred_mt_component(models_root, &sel);
-        for id in ["llama".to_string(), gemma] {
+        let engines = if gemma == "madlad-mn" { vec![gemma] } else { vec!["llama".to_string(), gemma] };
+        for id in engines {
             if missing(&id) {
                 need.push(id);
             }

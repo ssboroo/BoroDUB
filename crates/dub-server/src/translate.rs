@@ -137,6 +137,26 @@ pub fn stage(
         return Ok(());
     }
 
+    if crate::models::llm_backend(&paths.models_root, "llm") == crate::models::LlmBackend::Local
+        && crate::models::madlad_selected(&crate::models::load_selection(&paths.models_root)) {
+        if rewrite.is_some() { return Err("MADLAD: rewrite is not supported; use a chat model for creative editing.".into()); }
+        let source = if args.src_lang == "auto" || args.src_lang.is_empty() {
+            let build = crate::models::tcpp_build(&paths.models_root);
+            let langid = dub_asr::tcpp::helper_path(&paths.models_root, &dub_asr::tcpp::LANGID);
+            if !langid.is_file() {
+                return Err("MADLAD: эх хэлээ Англи эсвэл Монгол гэж сонгоно уу (хэл таних загвар суулгаагүй).".into());
+            }
+            dub_asr::acpp::heard_language(&dub_asr::tcpp::engine_dir(&paths.models_root, build), &langid, vocals16)
+                .map_err(|e| e.localize())?
+        } else { args.src_lang.clone() };
+        if source.eq_ignore_ascii_case(&proj.tgt_lang) {
+            copy_src_to_tgt(proj);
+            emit(progress, "translate", &t!("translate-same-language"));
+            return Ok(());
+        }
+        return crate::madlad::translate_project(paths, proj, &source, progress);
+    }
+
     // Провайдеры перевода и vision выбираются независимо (своя Gemma / локальный сервер / OpenRouter): облачный
     // перевод не требует локальных весов. Перевод недоступен — Err с причиной; недоступный vision перевод
     // не останавливает.

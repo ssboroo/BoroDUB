@@ -136,6 +136,7 @@ pub fn component_selection(id: &str) -> Vec<(&'static str, String)> {
         "parakeet" => vec![("asr_engine", "parakeet".into()), ("asr", "int8".into())],
         "parakeet-ultra" => vec![("asr_engine", "parakeet".into()), ("asr", "ultra-int8".into())],
         "crisperwhisper-turbo" => vec![("asr_engine", "whisper".into())],
+        "madlad-mn" => vec![("mt_mode", "madlad".into())],
         "rainy-llm" => vec![("mt_mode", "rainy".into())],
         "gemma" => vec![("mt", "q4_0".into()), ("mt_mode", "quality".into())],
         "gemma-e2b" => vec![("mt", "e2b".into()), ("mt_mode", "speed".into())],
@@ -208,7 +209,7 @@ pub fn is_selection_key(key: &str) -> bool {
 /// Допустимое значение слота, у которого значения — перечень. Для прочих слотов — любое непустое.
 pub fn is_selection_value(key: &str, value: &str) -> bool {
     match key {
-        "mt_mode" => matches!(value, "auto" | "quality" | "speed" | "rainy"),
+        "mt_mode" => matches!(value, "auto" | "quality" | "speed" | "rainy" | "madlad"),
         "llm_provider" | "vision_provider" => LlmBackend::parse(value).is_some(),
         "tts_provider" => matches!(value, "local" | "openrouter" | "google"),
         "cloud_ok_recognition" | "cloud_ok_translation" | "cloud_ok_vision" | "cloud_ok_voicing" => matches!(value, "0" | "1"),
@@ -883,7 +884,7 @@ pub fn resolve_tts(mroot: &Path, sel: &Value) -> (PathBuf, String) {
     }
     // Nano/Auto keeps a compact Higgs voice instead of the legacy Q8 model.
     // Do not delete existing weights; quality mode can still use a manually selected quant.
-    if matches!(mt_mode(sel), "auto" | "rainy")
+    if matches!(mt_mode(sel), "auto" | "rainy" | "madlad")
         && pick(sel, "tts").is_none_or(|q| matches!(q, "q8_0" | "q6_k" | "q4_k_m" | DRAMA_TTS)) {
         return (mroot.join("higgs-q4_k_m"), "q4_k_m".to_string());
     }
@@ -1097,6 +1098,7 @@ pub fn mt_mode(sel: &Value) -> &str {
         Some("quality") => "quality",
         Some("speed") => "speed",
         Some("rainy") => "rainy",
+        Some("madlad") => "madlad",
         _ => "auto",
     }
 }
@@ -1107,7 +1109,8 @@ pub use dub_llm::full_model_fits;
 
 pub fn preferred_mt_component(mroot: &Path, sel: &Value) -> String {
     let mode = mt_mode(sel);
-    if mode == "rainy" || mode == "auto" { return "rainy-llm".into(); }
+    if mode == "auto" || mode == "madlad" { return "madlad-mn".into(); }
+    if mode == "rainy" { return "rainy-llm".into(); }
     if mode == "speed" { return "gemma-e2b".into(); }
     let (full, _) = resolve_full_mt(mroot, sel);
     let full_size = std::fs::metadata(&full).ok().filter(|m| m.is_file()).map(|m| m.len().div_ceil(1 << 20));
@@ -1130,6 +1133,13 @@ pub fn preferred_mt_component(mroot: &Path, sel: &Value) -> String {
     }
 }
 
+/// The MADLAD worker is an encoder-decoder translator, not a chat model.
+pub fn madlad_selected(sel: &Value) -> bool {
+    matches!(mt_mode(sel), "auto" | "madlad")
+}
+pub fn madlad_model_dir(mroot: &Path) -> PathBuf {
+    mroot.join("mt-madlad-mn")
+}
 /// RAINY LLM is text-only: the absent projector is intentional, not a failed download.
 pub const RAINY_LLM_SIZE: u64 = 2_497_288_544;
 pub fn rainy_mt_paths(mroot: &Path) -> (PathBuf, PathBuf) {
@@ -1197,6 +1207,10 @@ fn resolve_full_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
 }
 
 pub fn resolve_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
+    if preferred_mt_component(mroot, sel) == "madlad-mn" {
+        let dir = madlad_model_dir(mroot);
+        return (dir.join("model.bin"), dir.join("no-vision.gguf"));
+    }
     if preferred_mt_component(mroot, sel) == "rainy-llm" {
         return rainy_mt_paths(mroot);
     }
@@ -1234,8 +1248,8 @@ mod compact_mt_tests {
         assert!(is_selection_value("mt_mode", "quality"));
         assert!(is_selection_value("mt_mode", "rainy"));
         let root = std::path::Path::new("models");
-        assert_eq!(preferred_mt_component(root, &serde_json::json!({})), "rainy-llm");
-        assert_eq!(resolve_mt(root, &serde_json::json!({})), rainy_mt_paths(root));
+        assert_eq!(preferred_mt_component(root, &serde_json::json!({})), "madlad-mn");
+        assert_eq!(resolve_mt(root, &serde_json::json!({})).0, madlad_model_dir(root).join("model.bin"));
         assert_eq!(resolve_tts(root, &serde_json::json!({"tts":"q8_0"})).1, "q4_k_m");
         assert!(!is_selection_value("mt_mode", "bogus"));
     }

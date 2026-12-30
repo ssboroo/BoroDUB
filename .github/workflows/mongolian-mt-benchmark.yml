@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/benchmark_mongolian_mt.py', '.github/workflows/mongolian-mt-benchmark.yml']
+    paths: ['scripts/benchmark_mongolian_mt.py', 'scripts/madlad_worker.py', '.github/workflows/mongolian-mt-benchmark.yml']
 permissions:
   contents: read
 jobs:
@@ -19,7 +19,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install ctranslate2==4.9.5 sentencepiece==0.2.3 tokenizers==1.0.1
+      - run: pip install ctranslate2==4.9.5 sentencepiece==0.2.3 tokenizers==0.22.1
       - name: Run actual offline CPU dialogue inference
         run: python scripts/benchmark_mongolian_mt.py ${{ matrix.model }} --out result-${{ matrix.model }}.json
       - uses: actions/upload-artifact@v4

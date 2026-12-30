@@ -137,6 +137,9 @@ fn start_gemma(o: &LlmOpen, with_mmproj: bool) -> Result<LlmProvider, String> {
         return Err(t!("llm-llama-server-missing", path = o.llama_bin.display().to_string()));
     }
     let model = o.mt_model;
+    if model == crate::models::madlad_model_dir(o.models_root).join("model.bin").as_path() {
+        return Err("MADLAD is an offline sentence translator; this feature requires an explicitly selected chat/vision model.".into());
+    }
     let projector = o.mmproj;
     let rainy = model == crate::models::rainy_mt_paths(o.models_root).0.as_path();
     let compact = model == crate::models::compact_mt_paths(o.models_root).0.as_path() || rainy;

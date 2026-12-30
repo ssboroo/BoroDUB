@@ -36,6 +36,18 @@ Copy-Item fonts "$target/fonts" -Recurse
 Copy-Item LICENSE,README.md $target
 New-Item -ItemType File "$target/portable.flag" | Out-Null
 New-Item -ItemType File "$target/models/.empty" | Out-Null
+# Ship an isolated CPU-only translation runtime, without PyTorch or a system Python dependency.
+$runtime = "$target/tools/madlad"
+$archive = Join-Path ([System.IO.Path]::GetTempPath()) ('rainydub-python-' + [Guid]::NewGuid().ToString() + '.zip')
+try {
+    Invoke-Checked curl.exe @('-fL','--retry','3','-o',$archive,'https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip')
+    if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3') { throw 'Embedded Python checksum mismatch' }
+    Expand-Archive $archive -DestinationPath $runtime
+} finally { if (Test-Path $archive) { Remove-Item $archive } }
+Set-Content "$runtime/python312._pth" @('python312.zip','.','Lib\site-packages','import site') -Encoding ascii
+Invoke-Checked python @('-m','pip','install','--target',"$runtime/Lib/site-packages",'--only-binary=:all:','--no-deps','ctranslate2==4.9.5','tokenizers==0.22.1','numpy==2.2.6','PyYAML==6.0.3')
+Copy-Item scripts/madlad_worker.py "$runtime/madlad_worker.py"
+Invoke-Checked "$runtime/python.exe" @('-I','-c',"from tokenizers import Tokenizer; import ctranslate2; assert hasattr(Tokenizer, 'encode'); assert 'int8' in ctranslate2.get_supported_compute_types('cpu')")
 Get-FileHash "$target/RainyDUB.exe" -Algorithm SHA256
 
 $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
@@ -48,7 +60,7 @@ if ($env:CI) {
 $testDir = Join-Path ([System.IO.Path]::GetTempPath()) 'RainyDUB-Smoke'
 $proc = Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="' + $testDir + '"')) -Wait -PassThru
 if ($proc.ExitCode -ne 0) { throw 'Install test failed' }
-foreach ($file in @('RainyDUB.exe','portable.flag','frontend/dist/index.html')) {
+foreach ($file in @('RainyDUB.exe','portable.flag','frontend/dist/index.html','tools/madlad/python.exe','tools/madlad/madlad_worker.py')) {
     if (!(Test-Path (Join-Path $testDir $file))) { throw "Missing $file" }
 }
 Write-Host 'Installer smoke test passed'
