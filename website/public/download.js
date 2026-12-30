@@ -27,6 +27,6 @@
       const hash = release.assets.find(a => a.name === "SHA256SUMS.txt" && a.state === "uploaded" && a.browser_download_url === base + "SHA256SUMS.txt");
       if (hash) { checksum.href = hash.browser_download_url; checksum.hidden = false; }
     })
-    .catch(() => { status.textContent = "Төлөв шалгах холболт түр боломжгүй. GitHub хувилбаруудыг нээн шалгана уу."; })
+    .catch(() => { status.textContent = "Суулгагчийн төлөвийг түр шалгах боломжгүй байна. Хуудсаа дахин ачаална уу."; })
     .finally(() => clearTimeout(timeout));
 })();
