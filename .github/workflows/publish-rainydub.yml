@@ -1,0 +1,45 @@
+name: Publish RainyDUB 4.6.3
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-rainydub.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: rainydub-release-v4.6.3
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: '52761809335'
+      EXPECTED_SHA: '1b091583d9264f3ea7f32a3fda169225f5f3220e'
+      TAG: 'v4.6.3'
+    steps:
+      - name: Wait for the exact requested Windows build
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run watch "$RUN_ID" --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion,headSha,headBranch,workflowName |
+            jq -e --arg sha "$EXPECTED_SHA" '.status=="completed" and .conclusion=="success" and .headSha==$sha and .headBranch=="main" and .workflowName=="RainyDUB Windows"'
+      - name: Verify and publish the tested Windows installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; not overwriting it."
+            gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,assets |
+              jq -e '.isDraft==false and .isPrerelease==false and ([.assets[].name] | index("RainyDUB-Setup-x64.exe") != null and index("SHA256SUMS.txt") != null)'
+            exit 0
+          fi
+          mkdir release
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n RainyDUB-Windows-x64 -D release
+          test -f release/RainyDUB-Setup-x64.exe
+          python -c 'from pathlib import Path; p=Path("release/RainyDUB-Setup-x64.exe"); assert p.stat().st_size > 1000000; assert p.open("rb").read(2)==b"MZ"'
+          (cd release && sha256sum RainyDUB-Setup-x64.exe > SHA256SUMS.txt)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$EXPECTED_SHA" --title 'RainyDUB 4.6.3' --notes 'Windows x64 installer from successful CI run 52761809335. Updated icon, clearer automatic/custom launch modes, adaptive translation memory handling. AI models are downloaded separately; license required.' release/RainyDUB-Setup-x64.exe release/SHA256SUMS.txt
