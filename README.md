@@ -22,6 +22,10 @@ Windows x64 дээр Rust stable MSVC, Visual Studio C++ Build Tools, WebView2 �
 
 Гаралт `out/RainyDUB`. Загварын жин, CUDA, FFmpeg болон бусад хөдөлгүүрийг суурь багцад оруулаагүй. Эхний таталтыг дуусгаад сүлжээг салгаж туршина. Монгол интерфэйсийн гар орчуулгыг Argos Mongolian v2 загвараар нөхсөн. Техникийн зарим мэдэгдлийг цааш редакторлох шаардлагатай.
 
+## Rainy Studio · Холбоо барих
+
+[business@rainy.studio](mailto:business@rainy.studio) · [Telegram @boroobro](https://t.me/boroobro) · [90220101](tel:+97690220101)
+
 ## License
 
 [MIT](LICENSE) · Rainy Studio 2026. Суурь програм [Dub Studio 4.6.0](https://github.com/timoncool/dub-studio/tree/3824bd8240212427b0bcc9cccc032e9fe4f3fa11) · Nerual Dreming (timoncool). [Загваруудын тусдаа лиценз](https://github.com/timoncool/dub-studio/blob/3824bd8240212427b0bcc9cccc032e9fe4f3fa11/README.md#license). Энэ лиценз загварын жин, хоолой, медиа болон бусад нийлүүлэгчийн эрхийг шилжүүлэхгүй. Higgs Audio V3 болон CrisperWhisper ашиглахдаа арилжааны эрхийн нөхцөлийг шалгана.

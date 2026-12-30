@@ -1,8 +1,9 @@
+import StudioContact from "../StudioContact";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Bug, Check, CodeXml, Copy, ExternalLink, FolderOpen, Scale, Tag } from "lucide-react";
 import { api, type AppPaths, type GpuReport } from "../../lib/api";
-import { DONATE, LINKS, issueReportUrl } from "../../lib/links";
+import { LINKS, issueReportUrl } from "../../lib/links";
 
 function PathRow({ label, path }: { label: string; path: string }) {
   const { t } = useTranslation();
@@ -60,6 +61,7 @@ export default function AboutSection() {
         </div>
       </div>
 
+      <StudioContact />
       <section>
         <h4 className={heading}>{t("prefs.links")}</h4>
         <div className="flex flex-wrap gap-2">
@@ -84,17 +86,7 @@ export default function AboutSection() {
         )}
       </section>
 
-      <section>
-        <h4 className={heading}>{t("help.donateTitle")}</h4>
-        <p className="text-[12px] leading-relaxed text-[var(--color-muted)]">
-          {t("help.madeBy")} <a className="text-[var(--color-text)] hover:text-[var(--color-accent)]" href={DONATE.telegram} target="_blank" rel="noreferrer">Nerual Dreming</a> — {t("help.founder")} <a className="text-[var(--color-text)] hover:text-[var(--color-accent)]" href="https://artgeneration.me" target="_blank" rel="noreferrer">ArtGeneration.me</a>
-        </p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          <a href={DONATE.dalink} target="_blank" rel="noreferrer" className={link}>{t("help.card")}</a>
-          <a href={DONATE.boosty} target="_blank" rel="noreferrer" className={link}>{t("help.boostySub")}</a>
-          <a href={DONATE.telegram} target="_blank" rel="noreferrer" className={link}>Telegram</a>
-        </div>
-      </section>
+
     </div>
   );
 }

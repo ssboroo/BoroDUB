@@ -219,6 +219,7 @@
     "deleteConfirm": "Excluir o projeto «{{video}}»? Os arquivos serão apagados permanentemente."
   },
   "prefs": {
+    "contact": "Contato",
     "title": "Configurações",
     "close": "Fechar",
     "done": "Concluído",

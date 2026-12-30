@@ -250,6 +250,7 @@
     "deleteConfirm": "Delete project «{{video}}»? Its files will be permanently erased."
   },
   "prefs": {
+    "contact": "Contact",
     "title": "Settings",
     "close": "Close",
     "done": "Done",

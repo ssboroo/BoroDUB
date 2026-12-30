@@ -219,6 +219,7 @@
     "deleteConfirm": "Supprimer le projet «{{video}}» ? Ses fichiers seront effacés définitivement."
   },
   "prefs": {
+    "contact": "Nous contacter",
     "title": "Paramètres",
     "close": "Fermer",
     "done": "Terminé",

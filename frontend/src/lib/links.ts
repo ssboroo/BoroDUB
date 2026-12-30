@@ -33,13 +33,9 @@ export const PROGRAM_NAMES: Record<string, string> = {
   bulka: "Bulka",
 };
 
-export const DONATE = {
-  boosty: "https://boosty.to/neuro_art",
-  dalink: "https://dalink.to/nerual_dreming",
-  github: REPO,
-  telegram: "https://t.me/nerual_dreming",
-  x: "https://x.com/nerualdreming",
-  crypto: [["BTC", "1E7dHL22RpyhJGVpcvKdbyZgksSYkYeEBC"],
-           ["ETH · ERC20", "0xb5db65adf478983186d4897ba92fe2c25c594a0c"],
-           ["USDT · TRC20", "TQST9Lp2TjK6FiVkn4fwfGUee7NmkxEE7C"]] as const,
-};
+export const STUDIO = {
+  name: "Rainy Studio",
+  email: "business@rainy.studio",
+  telegram: "boroobro",
+  phone: "90220101",
+} as const;
