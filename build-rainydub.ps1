@@ -31,3 +31,23 @@ Copy-Item LICENSE,README.md $target
 New-Item -ItemType File "$target/portable.flag" | Out-Null
 New-Item -ItemType File "$target/models/.empty" | Out-Null
 Get-FileHash "$target/RainyDUB.exe" -Algorithm SHA256
+
+$iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+if (!(Test-Path $iscc)) {
+    Invoke-Checked choco @('install','innosetup','-y','--no-progress')
+}
+Invoke-Checked $iscc @('RainyDUB.iss')
+$setup = 'out/Installer/RainyDUB-Setup-x64.exe'
+if ($env:CI) {
+$testDir = Join-Path ([System.IO.Path]::GetTempPath()) 'RainyDUB-Smoke'
+$proc = Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="' + $testDir + '"')) -Wait -PassThru
+if ($proc.ExitCode -ne 0) { throw 'Install test failed' }
+foreach ($file in @('RainyDUB.exe','portable.flag','frontend/dist/index.html')) {
+    if (!(Test-Path (Join-Path $testDir $file))) { throw "Missing $file" }
+}
+Write-Host 'Installer smoke test passed'
+}
+Get-FileHash $setup -Algorithm SHA256
+Move-Item $target 'out/staging'
+New-Item -ItemType Directory $target -Force | Out-Null
+Copy-Item $setup $target
