@@ -26,7 +26,7 @@ def fetch(url, path, sha=None):
             actual=hashlib.file_digest(f,"sha256").hexdigest()
         if actual!=sha: raise RuntimeError(f"hash mismatch: {path.name}")
 def main():
-    p=argparse.ArgumentParser();p.add_argument("model",choices=["argos","madlad"]);p.add_argument("--out",required=True);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("model",choices=["argos","madlad","madlad-base"]);p.add_argument("--out",required=True);args=p.parse_args()
     with tempfile.TemporaryDirectory() as td:
         root=pathlib.Path(td); started=time.monotonic()
         if args.model=="argos":
@@ -39,14 +39,15 @@ def main():
             decode=lambda tokens: sp.decode(tokens)
             compute="float32"
         else:
-            prefix="https://huggingface.co/Tsengel-mn/madlad400-3b-mongolian-ct2-int8/resolve/e6e058a4f055788c03154bd1d9af79e0de3fae62/"
+            prefix="https://huggingface.co/Tsengel-mn/madlad400-3b-mongolian-ct2-int8/resolve/e6e058a4f055788c03154bd1d9af79e0de3fae62/" if args.model=="madlad" else "https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8/resolve/aa32bbdeba7880eff2096ec044cb155a340a9400/"
             hashes={"model.bin":"de0d8323dd193054e14e2126fd937411a32508e5a23b29e064d3b8cd0e5f0726","tokenizer.json":"6dfcabdc5984bd1d2eca11f40607e52d95fb629e2cf182a365ac787ffadfa35e"}
+            if args.model=="madlad-base": hashes={"model.bin":"77b9fd9ab97c1259d07089b5f854393dad81bc5fb5647d3f9a5d101c94f40daa","tokenizer.json":"a2799ccc696b752ba00c34f58726bfe253a04921ceb6cfc620400f560474790b"}
             for name in ["model.bin","config.json","shared_vocabulary.json","tokenizer.json","tokenizer_config.json"]: fetch(prefix+name,root/name,hashes.get(name))
             model=root
             compute="int8"
         download_s=time.monotonic()-started
         load_start=time.monotonic()
-        if args.model=="madlad":
+        if args.model.startswith("madlad"):
             load_s=None  # shipping worker measures load and inference together
             start=time.monotonic()
             outputs=translate_lines(model,"en","mn",[text for text,_,_ in CASES])

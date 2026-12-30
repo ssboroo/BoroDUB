@@ -494,7 +494,7 @@
   "providers": {
     "hybridMode": "Ухаалаг санах ойн горим",
     "hybridAuto": "Автомат — нөөцөд тохируулна",
-    "hybridRainy": "RAINY LLM 4B (MN)",
+    "hybridRainy": "RAINY LLM 4B (Монгол)",
     "hybridMadlad": "MADLAD INT8 (Англи ↔ Монгол)",
     "hybridQuality": "Чанар — Gemma 12B",
     "hybridSpeed": "Хурд — Gemma E2B",
