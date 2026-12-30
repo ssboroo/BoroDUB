@@ -136,11 +136,12 @@ pub fn component_selection(id: &str) -> Vec<(&'static str, String)> {
         "parakeet" => vec![("asr_engine", "parakeet".into()), ("asr", "int8".into())],
         "parakeet-ultra" => vec![("asr_engine", "parakeet".into()), ("asr", "ultra-int8".into())],
         "crisperwhisper-turbo" => vec![("asr_engine", "whisper".into())],
-        "gemma" => vec![("mt", "q4_0".into())],
-        "gemma-e2b" => vec![("mt", "e2b".into())],
-        "gemma-q5_0" => vec![("mt", "q5_0".into())],
-        "gemma-q6_k" => vec![("mt", "q6_k".into())],
-        "gemma-q8_0" => vec![("mt", "q8_0".into())],
+        "rainy-llm" => vec![("mt_mode", "rainy".into())],
+        "gemma" => vec![("mt", "q4_0".into()), ("mt_mode", "quality".into())],
+        "gemma-e2b" => vec![("mt", "e2b".into()), ("mt_mode", "speed".into())],
+        "gemma-q5_0" => vec![("mt", "q5_0".into()), ("mt_mode", "quality".into())],
+        "gemma-q6_k" => vec![("mt", "q6_k".into()), ("mt_mode", "quality".into())],
+        "gemma-q8_0" => vec![("mt", "q8_0".into()), ("mt_mode", "quality".into())],
         "roformer" => vec![("sep", "Q8_0".into())],
         "roformer-q5" => vec![("sep", "Q5_0".into())],
         "roformer-q4" => vec![("sep", "Q4_0".into())],
@@ -207,7 +208,7 @@ pub fn is_selection_key(key: &str) -> bool {
 /// Допустимое значение слота, у которого значения — перечень. Для прочих слотов — любое непустое.
 pub fn is_selection_value(key: &str, value: &str) -> bool {
     match key {
-        "mt_mode" => matches!(value, "auto" | "quality" | "speed"),
+        "mt_mode" => matches!(value, "auto" | "quality" | "speed" | "rainy"),
         "llm_provider" | "vision_provider" => LlmBackend::parse(value).is_some(),
         "tts_provider" => matches!(value, "local" | "openrouter" | "google"),
         "cloud_ok_recognition" | "cloud_ok_translation" | "cloud_ok_vision" | "cloud_ok_voicing" => matches!(value, "0" | "1"),
@@ -880,6 +881,12 @@ pub fn resolve_tts(mroot: &Path, sel: &Value) -> (PathBuf, String) {
             .to_string();
         return (d, q);
     }
+    // Nano/Auto keeps a compact Higgs voice instead of the legacy Q8 model.
+    // Do not delete existing weights; quality mode can still use a manually selected quant.
+    if matches!(mt_mode(sel), "auto" | "rainy")
+        && pick(sel, "tts").is_none_or(|q| matches!(q, "q8_0" | "q6_k" | "q4_k_m" | DRAMA_TTS)) {
+        return (mroot.join("higgs-q4_k_m"), "q4_k_m".to_string());
+    }
     if pick(sel, "tts") == Some(DRAMA_TTS) {
         return (mroot.join(DRAMA_TTS), DRAMA_TTS.to_string());
     }
@@ -901,12 +908,12 @@ pub fn resolve_tts(mroot: &Path, sel: &Value) -> (PathBuf, String) {
             return ret(q);
         }
     }
-    for q in ["q8_0", "q6_k", "q4_k_m"] {
+    for q in ["q4_k_m", "q6_k", "q8_0"] {
         if has(q) {
             return ret(q);
         }
     }
-    ret("q8_0") // дефолт-fallback (может ещё не быть скачан)
+    ret("q4_k_m") // default compact voice model; explicit installed choices remain valid
 }
 
 /// Supertonic 3 в слоте `tts`: десять готовых голосов, без клона.
@@ -1089,6 +1096,7 @@ pub fn mt_mode(sel: &Value) -> &str {
     match sel.get("mt_mode").and_then(Value::as_str) {
         Some("quality") => "quality",
         Some("speed") => "speed",
+        Some("rainy") => "rainy",
         _ => "auto",
     }
 }
@@ -1099,6 +1107,7 @@ pub use dub_llm::full_model_fits;
 
 pub fn preferred_mt_component(mroot: &Path, sel: &Value) -> String {
     let mode = mt_mode(sel);
+    if mode == "rainy" || mode == "auto" { return "rainy-llm".into(); }
     if mode == "speed" { return "gemma-e2b".into(); }
     let (full, _) = resolve_full_mt(mroot, sel);
     let full_size = std::fs::metadata(&full).ok().filter(|m| m.is_file()).map(|m| m.len().div_ceil(1 << 20));
@@ -1121,6 +1130,15 @@ pub fn preferred_mt_component(mroot: &Path, sel: &Value) -> String {
     }
 }
 
+/// RAINY LLM is text-only: the absent projector is intentional, not a failed download.
+pub const RAINY_LLM_SIZE: u64 = 2_497_288_544;
+pub fn rainy_mt_paths(mroot: &Path) -> (PathBuf, PathBuf) {
+    let dir = mroot.join("mt-rainy");
+    (dir.join("Qwen3-4B.Q4_K_M.gguf"), dir.join("no-vision.gguf"))
+}
+pub fn rainy_mt_installed(mroot: &Path) -> bool {
+    std::fs::metadata(rainy_mt_paths(mroot).0).is_ok_and(|m| m.is_file() && m.len() == RAINY_LLM_SIZE)
+}
 pub fn compact_mt_paths(mroot: &Path) -> (PathBuf, PathBuf) {
     let dir = mroot.join("mt-e2b");
     (dir.join("gemma-4-E2B_q4_0-it.gguf"), dir.join("gemma-4-E2B-it-mmproj.gguf"))
@@ -1179,6 +1197,9 @@ fn resolve_full_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
 }
 
 pub fn resolve_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
+    if preferred_mt_component(mroot, sel) == "rainy-llm" {
+        return rainy_mt_paths(mroot);
+    }
     if preferred_mt_component(mroot, sel) == "gemma-e2b" && compact_mt_installed(mroot) {
         return compact_mt_paths(mroot);
     }
@@ -1193,7 +1214,8 @@ mod compact_mt_tests {
         assert!(prefer_compact_mt(16 << 30, 8 << 30));
         assert!(!prefer_compact_mt(32 << 30, 16 << 30));
         assert!(!prefer_compact_mt(0, 0));
-        assert_eq!(component_selection("gemma-e2b"), vec![("mt", "e2b".into())]);
+        assert_eq!(component_selection("gemma-e2b"), vec![("mt", "e2b".into()), ("mt_mode", "speed".into())]);
+        assert_eq!(component_selection("rainy-llm"), vec![("mt_mode", "rainy".into())]);
     }
     #[test]
     fn hybrid_budget_uses_both_devices_and_respects_commit_headroom() {
@@ -1210,6 +1232,11 @@ mod compact_mt_tests {
         assert_eq!(mt_mode(&serde_json::json!({"mt_mode":"quality"})), "quality");
         assert_eq!(mt_mode(&serde_json::json!({"mt_mode":"speed"})), "speed");
         assert!(is_selection_value("mt_mode", "quality"));
+        assert!(is_selection_value("mt_mode", "rainy"));
+        let root = std::path::Path::new("models");
+        assert_eq!(preferred_mt_component(root, &serde_json::json!({})), "rainy-llm");
+        assert_eq!(resolve_mt(root, &serde_json::json!({})), rainy_mt_paths(root));
+        assert_eq!(resolve_tts(root, &serde_json::json!({"tts":"q8_0"})).1, "q4_k_m");
         assert!(!is_selection_value("mt_mode", "bogus"));
     }
 

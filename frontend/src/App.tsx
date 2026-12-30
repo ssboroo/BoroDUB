@@ -121,6 +121,7 @@ const VARIANT_SLOT: Record<string, [string, string]> = {
   higgs: ["tts", "q8_0"], "higgs-q6_k": ["tts", "q6_k"], "higgs-q4_k_m": ["tts", "q4_k_m"], drama3: ["tts", "drama3"],
   "qwen3-tts": ["tts", "qwen3-tts"], "qwen3-tts-q8_0": ["tts", "qwen3-tts-q8_0"], supertonic3: ["tts", "supertonic3"], audio8: ["tts", "audio8"],
   parakeet: ["asr", "int8"], "parakeet-ultra": ["asr", "ultra-int8"],
+  "rainy-llm": ["mt_mode", "rainy"],
   gemma: ["mt", "q4_0"], "gemma-e2b": ["mt", "e2b"], "gemma-q5_0": ["mt", "q5_0"], "gemma-q6_k": ["mt", "q6_k"], "gemma-q8_0": ["mt", "q8_0"],
   roformer: ["sep", "Q8_0"], "roformer-q5": ["sep", "Q5_0"], "roformer-q4": ["sep", "Q4_0"],
 };
@@ -130,7 +131,7 @@ const activeVariantId = (ids: string[], sel: Selection): string | undefined =>
 
 type VariantI18n = Record<string, { label: "asrVariant.int8" | "asrVariant.ultraInt8" | "ttsVariant.drama3" | "ttsVariant.qwen" | "ttsVariant.qwenQ8" | "ttsVariant.supertonic" | "ttsVariant.audio8"; hint: "asrVariant.int8Hint" | "asrVariant.ultraInt8Hint" | "ttsVariant.drama3Hint" | "ttsVariant.qwenHint" | "ttsVariant.supertonicHint" | "ttsVariant.audio8Hint" }>;
 // Drama 3 — второй движок озвучки в том же слоте tts, что и кванты Higgs: выбирается из того же списка.
-const TTS_IDS = ["higgs", "higgs-q6_k", "higgs-q4_k_m", "drama3", "qwen3-tts", "qwen3-tts-q8_0", "supertonic3", "audio8"];
+const TTS_IDS = ["higgs-q4_k_m", "higgs-q6_k", "higgs", "qwen3-tts", "supertonic3", "audio8", "qwen3-tts-q8_0", "drama3"];
 const TTS_VARIANT_I18N: VariantI18n = {
   drama3: { label: "ttsVariant.drama3", hint: "ttsVariant.drama3Hint" },
   "qwen3-tts": { label: "ttsVariant.qwen", hint: "ttsVariant.qwenHint" },
@@ -460,7 +461,7 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
           <>
             {/* Higgs and Supertonic run in the audio.cpp server on the build of this device, Qwen3-TTS on its backend module */}
             {ttsPick !== "drama3" && backendTabs("tts_backend")}
-            {variantPicker(ttsPick === "drama3" ? "Fish Audio Drama 3" : isQwenTts(ttsPick) ? "Qwen3-TTS 1.7B" : ttsPick === "supertonic3" ? "Supertonic 3" : ttsPick === "audio8" ? "Audio8 TTS" : "Higgs Audio v3", TTS_IDS, TTS_VARIANT_I18N)}
+            {variantPicker(ttsPick === "drama3" ? "Fish Audio Drama 3" : isQwenTts(ttsPick) ? "Qwen3-TTS 1.7B" : ttsPick === "supertonic3" ? "Supertonic 3" : ttsPick === "audio8" ? "Audio8 TTS" : "Higgs Audio v3", ["", "auto", "rainy"].includes(selv("mt_mode")) ? ["higgs-q4_k_m"] : TTS_IDS, TTS_VARIANT_I18N)}
             {ttsPick === "drama3" && (
               <div className="px-2.5 py-2 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)]">
                 <div className="flex items-center gap-2">
@@ -528,7 +529,9 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
         <LlmProviders selection={cap?.selection} hasOrKey={hasOrKey} onChanged={loadCap} />
         {needsGemma && (
           <>
-            {variantPicker("Gemma-4 QAT + vision", ["gemma", "gemma-e2b", "gemma-q5_0", "gemma-q6_k", "gemma-q8_0"])}
+            {rowOf("rainy-llm")}
+            {selv("mt_mode") === "quality" && variantPicker("Gemma-4 QAT + vision", ["gemma", "gemma-q5_0", "gemma-q6_k", "gemma-q8_0"])}
+            {selv("mt_mode") === "speed" && rowOf("gemma-e2b")}
             {rowOf("llama")}
             {status.llamaNote && <p className="text-[11px] text-[var(--color-muted)] px-1">{status.llamaNote}</p>}
           </>

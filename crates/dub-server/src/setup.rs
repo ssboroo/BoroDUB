@@ -1002,6 +1002,23 @@ pub fn manifest() -> Vec<Component> {
             ],
             external_url: None,
         },
+        Component {
+            id: "rainy-llm",
+            name: "RAINY LLM 4B Q4_K_M (Mongolian, text-only)".into(),
+            purpose: t!("setup-comp-gemma-purpose"),
+            requirement: Requirement::Optional,
+            delivery: Delivery::Download,
+            size: crate::models::RAINY_LLM_SIZE,
+            files: &[FileSpec {
+                url: "https://huggingface.co/boroo1212/rainy-dive-lens-4b-v1-GGUF/resolve/adc275e69b14779ab4f2bfb04387f6ef84e7d434/Qwen3-4B.Q4_K_M.gguf",
+                dest_rel: "models/mt-rainy/Qwen3-4B.Q4_K_M.gguf",
+                size: crate::models::RAINY_LLM_SIZE,
+                sha256: "1edcee29df8620d7b64b5069a54c0501fb9e1b5c71277247b2b0534ab3c98b51",
+                extract: Extract::None,
+            }],
+            markers: &[Marker { rel: "models/mt-rainy/Qwen3-4B.Q4_K_M.gguf", expect: crate::models::RAINY_LLM_SIZE }],
+            external_url: None,
+        },
         // Альтернативные кванты Gemma (выбор в настройках; тяжелее q4_0, чуть точнее). Свой mmproj на квант.
         Component {
             id: "gemma-q5_0",
@@ -1737,6 +1754,7 @@ fn vram_estimate(id: &str) -> u64 {
         "audio8" => gb(2.0),
         "gemma" => gb(8.5),
         "gemma-e2b" => gb(5.5),
+        "rainy-llm" => gb(3.5),
         "gemma-q5_0" => gb(9.9),
         "gemma-q6_k" => gb(11.2),
         "gemma-q8_0" => gb(14.0),
@@ -2427,7 +2445,7 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
         if c.requirement != Requirement::Required {
             continue;
         }
-        let is_gemma = c.id.starts_with("gemma") || c.id == "llama";
+        let is_gemma = c.id.starts_with("gemma") || c.id == "rainy-llm" || c.id == "llama";
         let is_higgs = c.id.starts_with("higgs");
         let is_asr = c.id.starts_with("parakeet") || c.id.starts_with("crisperwhisper") || c.id == "langid" || c.id.starts_with("transcribe-engine");
         if (cloud_llm && is_gemma) || (cloud_tts && is_higgs) || (cloud_asr && is_asr) {
@@ -2437,8 +2455,17 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
     if !cloud_llm {
         let preferred = crate::models::preferred_mt_component(&mroot, &crate::models::load_selection(&mroot));
         for c in &mut comps {
-            if c.id.starts_with("gemma") {
+            if c.id.starts_with("gemma") || c.id == "rainy-llm" {
                 c.requirement = if c.id == preferred { Requirement::Required } else { Requirement::Optional };
+            }
+        }
+    }
+    if !cloud_tts {
+        let tts = crate::models::resolve_tts(&mroot, &crate::models::load_selection(&mroot)).1;
+        let preferred_higgs = if tts == "q8_0" { "higgs".to_string() } else { format!("higgs-{tts}") };
+        for c in &mut comps {
+            if ["higgs", "higgs-q6_k", "higgs-q4_k_m"].contains(&c.id.as_str()) {
+                c.requirement = if c.id == preferred_higgs { Requirement::Required } else { Requirement::Optional };
             }
         }
     }

@@ -106,6 +106,7 @@ fn may_fallback(o: &LlmOpen, reason: &str) -> bool {
     crate::models::llm_backend(o.models_root, "llm") == LlmBackend::Local
         && crate::models::mt_mode(&crate::models::load_selection(o.models_root)) == "auto"
         && o.mt_model != crate::models::compact_mt_paths(o.models_root).0.as_path()
+        && o.mt_model != crate::models::rainy_mt_paths(o.models_root).0.as_path()
         && is_allocation_failure(reason)
 }
 
@@ -137,7 +138,11 @@ fn start_gemma(o: &LlmOpen, with_mmproj: bool) -> Result<LlmProvider, String> {
     }
     let model = o.mt_model;
     let projector = o.mmproj;
-    let compact = model == crate::models::compact_mt_paths(o.models_root).0.as_path();
+    let rainy = model == crate::models::rainy_mt_paths(o.models_root).0.as_path();
+    let compact = model == crate::models::compact_mt_paths(o.models_root).0.as_path() || rainy;
+    if rainy && !crate::models::rainy_mt_installed(o.models_root) {
+        return Err(t!("llm-gemma-missing", path = model.display().to_string()));
+    }
     if !model.is_file() {
         return Err(t!("llm-gemma-missing", path = model.display().to_string()));
     }
@@ -170,7 +175,7 @@ fn start_gemma(o: &LlmOpen, with_mmproj: bool) -> Result<LlmProvider, String> {
     let server = LlamaServer::start(&opts).map_err(|e| e.localize())?;
     let client = ChatClient::new(server.base_url()).map_err(|e| t!("llm-chat-client", error = e.localize()))?
         .with_local_context(server.context_size());
-    let model_name = if compact { "Gemma E2B".into() } else { "Gemma 12B".into() };
+    let model_name = if rainy { "RAINY LLM 4B".into() } else if compact { "Gemma E2B".into() } else { "Gemma 12B".into() };
     Ok(LlmProvider::Local { _server: server, client, model_name })
 }
 

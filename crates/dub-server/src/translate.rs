@@ -79,7 +79,8 @@ fn ensure_local_gemma(paths: &AnalyzePaths, progress: &Progress) -> Result<(std:
     if crate::models::llm_backend(mroot, "llm") != crate::models::LlmBackend::Local {
         return Ok(resolved);
     }
-    let compact_ready = component != "gemma-e2b" || crate::models::compact_mt_installed(mroot);
+    let compact_ready = (component != "gemma-e2b" || crate::models::compact_mt_installed(mroot))
+        && (component != "rainy-llm" || crate::models::rainy_mt_installed(mroot));
     if compact_ready && resolved.0.is_file() && paths.llama_bin.is_file() {
         return Ok(resolved);
     }

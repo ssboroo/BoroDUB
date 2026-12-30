@@ -1,0 +1,51 @@
+name: Publish RainyDUB 4.6.9
+on:
+  workflow_run:
+    workflows: ['RainyDUB Windows']
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: rainydub-release-v4.6.9
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+      TAG: 'v4.6.9'
+    steps:
+      - name: Validate source version and exact successful Windows build
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json status,conclusion,headSha,headBranch,workflowName |
+            jq -e --arg sha "$EXPECTED_SHA" '.status=="completed" and .conclusion=="success" and .headSha==$sha and .headBranch=="main" and .workflowName=="RainyDUB Windows"'
+          version=$(gh api "repos/$GITHUB_REPOSITORY/contents/desktop/src-tauri/tauri.conf.json?ref=$EXPECTED_SHA" --jq .content | base64 -d | jq -r .version)
+          if [ "$version" != "4.6.9" ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Publish the tested installer
+        if: steps.validate.outputs.publish == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release already exists; not overwriting it."
+            exit 0
+          fi
+          mkdir release
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n RainyDUB-Windows-x64 -D release
+          test -f release/RainyDUB-Setup-x64.exe
+          python -c 'from pathlib import Path; p=Path("release/RainyDUB-Setup-x64.exe"); assert p.stat().st_size > 1000000; assert p.open("rb").read(2)==b"MZ"'
+          (cd release && sha256sum RainyDUB-Setup-x64.exe > SHA256SUMS.txt)
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$EXPECTED_SHA" --title 'RainyDUB 4.6.9' --notes 'Windows x64 installer from a successful CI build. RAINY LLM 4B GGUF is the default text translation model, Higgs Q4_K_M is the compact voice default, with legacy quality mode optional. CPU smoke validates the pinned RAINY LLM artifact. Existing licenses remain valid. AI models are downloaded separately.' release/RainyDUB-Setup-x64.exe release/SHA256SUMS.txt

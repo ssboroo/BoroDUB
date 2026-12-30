@@ -38,10 +38,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Runtime download failed' }
           if ((Get-FileHash llama.zip -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'bb306bfd390f8782c0acaba490505d12f07392791b48f1dd039387a5bacf1181') { throw 'Runtime checksum mismatch' }
           Expand-Archive llama.zip -DestinationPath llama
-          curl.exe -fL --retry 3 -o gemma-e2b.gguf "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/675cff42a74c774d6cb76f76d8eacb49b48c9b93/gemma-4-E2B_q4_0-it.gguf"
+          curl.exe -fL --retry 3 -o rainy-llm.gguf "https://huggingface.co/boroo1212/rainy-dive-lens-4b-v1-GGUF/resolve/adc275e69b14779ab4f2bfb04387f6ef84e7d434/Qwen3-4B.Q4_K_M.gguf"
           if ($LASTEXITCODE -ne 0) { throw 'Model download failed' }
-          if ((Get-Item gemma-e2b.gguf).Length -ne 3349516256) { throw 'Model file size mismatch' }
-          if ((Get-FileHash gemma-e2b.gguf -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634') { throw 'Model checksum mismatch' }
+          if ((Get-Item rainy-llm.gguf).Length -ne 2497288544) { throw 'Model file size mismatch' }
+          if ((Get-FileHash rainy-llm.gguf -Algorithm SHA256).Hash.ToLowerInvariant() -ne '1edcee29df8620d7b64b5069a54c0501fb9e1b5c71277247b2b0534ab3c98b51') { throw 'Model checksum mismatch' }
       - name: Generate a real Mongolian translation on CPU
         shell: pwsh
         run: |
@@ -52,7 +52,7 @@ jobs:
           $help = (& $exe.FullName --help 2>&1 | Out-String)
           Write-Host ('Optional fit margin supported: ' + ($help -match '--fit-target'))
           Write-Host ('Explicit mmap flag supported: ' + ($help -match '--mmap'))
-          $model = (Resolve-Path gemma-e2b.gguf).Path
+          $model = (Resolve-Path rainy-llm.gguf).Path
           $proc = Start-Process -FilePath $exe.FullName -ArgumentList @('-m', ('"' + $model + '"'), '-ngl', '0', '-c', '3072', '-ub', '64', '-b', '128', '--flash-attn', 'on', '--parallel', '1', '--jinja', '--host', '127.0.0.1', '--port', '19091') -PassThru -RedirectStandardOutput llama-stdout.log -RedirectStandardError llama-stderr.log
           try {
             $ready = $false
