@@ -494,6 +494,7 @@
   "providers": {
     "hybridMode": "Ухаалаг санах ойн горим",
     "hybridAuto": "Автомат — нөөцөд тохируулна",
+    "hybridRainy": "RAINY LLM 4B (MN)",
     "hybridQuality": "Чанар — Gemma 12B",
     "hybridSpeed": "Хурд — Gemma E2B",
     "hybridHint": "Автомат горим RAINY LLM 4B-ээр орчуулж, Higgs Q4-өөр дуу оруулна. Дүрсийн AI шинжилгээг алгасана. Хуучин том загварууд сонголтоор үлдэнэ.",

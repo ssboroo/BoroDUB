@@ -466,6 +466,7 @@
   "providers": {
     "hybridMode": "Mode mémoire hybride",
     "hybridAuto": "Auto — selon la mémoire disponible",
+    "hybridRainy": "RAINY LLM 4B (MN)",
     "hybridQuality": "Qualité — Gemma 12B",
     "hybridSpeed": "Vitesse — Gemma E2B",
     "hybridHint": "Le mode auto utilise RAINY LLM 4B pour le texte et Higgs Q4 pour la voix. L’analyse visuelle est ignorée ; les anciens modèles sont facultatifs.",

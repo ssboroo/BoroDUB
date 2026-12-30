@@ -494,6 +494,7 @@
   "providers": {
     "hybridMode": "Hybrid memory mode",
     "hybridAuto": "Smart Auto — adapt to available memory",
+    "hybridRainy": "RAINY LLM 4B (MN)",
     "hybridQuality": "Quality — Gemma 12B",
     "hybridSpeed": "Speed — Gemma E2B",
     "hybridHint": "Auto uses RAINY LLM 4B for text and compact Higgs Q4 for voices. Visual context is skipped; legacy models are optional.",

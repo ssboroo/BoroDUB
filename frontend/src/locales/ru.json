@@ -506,6 +506,7 @@
   "providers": {
     "hybridMode": "Гибридный режим памяти",
     "hybridAuto": "Авто — по свободной памяти",
+    "hybridRainy": "RAINY LLM 4B (MN)",
     "hybridQuality": "Качество — Gemma 12B",
     "hybridSpeed": "Скорость — Gemma E2B",
     "hybridHint": "Авто использует RAINY LLM 4B для текста и компактный Higgs Q4 для озвучки. Анализ кадров пропускается; прежние модели необязательны.",

@@ -154,8 +154,8 @@ export default function LlmProviders({ selection, hasOrKey, onChanged }: {
           <label htmlFor="hybrid-mode" className="block text-[12px] font-medium">{t("providers.hybridMode")}</label>
           <select id="hybrid-mode" value={sel("mt_mode") || "auto"} className={selectCls}
             onChange={(e) => { void set("mt_mode", e.target.value); }}>
-            <option value="auto">{t("providers.hybridAuto")} · RAINY LLM 4B</option>
-            <option value="rainy">RAINY LLM 4B (MN)</option>
+            <option value="auto">{t("providers.hybridAuto")}</option>
+            <option value="rainy">{t("providers.hybridRainy")}</option>
             <option value="quality">{t("providers.hybridQuality")}</option>
             <option value="speed">{t("providers.hybridSpeed")}</option>
           </select>
