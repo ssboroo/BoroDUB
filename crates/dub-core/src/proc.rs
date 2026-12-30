@@ -62,6 +62,11 @@ impl Drop for ChildGuard {
 /// `PR_SET_PDEATHSIG` в порождённом процессе до exec: без него снятая `kill -9` студия оставила бы
 /// llama-server или сепаратор держать видеокарту и порт. Вызывать на `Command` прямо перед `spawn`.
 pub fn dies_with_parent(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
     #[cfg(target_os = "linux")]
     {
         use std::os::unix::process::CommandExt;
@@ -189,6 +194,11 @@ pub fn outside_appimage(cmd: &mut Command) -> &mut Command {
 /// ([`outside_appimage`]).
 pub fn host_command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
     outside_appimage(&mut cmd);
     cmd
 }

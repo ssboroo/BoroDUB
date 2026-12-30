@@ -1,8 +1,4 @@
-// Консольный сабсистем НАМЕРЕННО (НЕ windows_subsystem="windows"): процесс держит собственную консоль —
-// ровно как раньше делал отдельный dub-server.exe. Дочерние консольные процессы (ffmpeg/ffprobe,
-// llama-server, roformer-CLI) НАСЛЕДУЮТ эту одну консоль и НЕ открывают своё окно на каждый спавн.
-// Это та самая «консоль терминала dub-server», что решала проблему в two-exe сборке. Убирать её
-// per-spawn-флагами — костыль, который не ловит спавны из зависимостей; одна консоль ловит всё.
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 fn main() {
     dub_studio_desktop_lib::run();

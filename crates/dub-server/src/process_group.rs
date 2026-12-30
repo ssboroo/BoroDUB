@@ -177,9 +177,8 @@ pub fn detach_from_group(cmd: &mut Command) -> &mut Command {
     use std::os::windows::process::CommandExt;
     use windows_sys::Win32::System::Threading::CREATE_BREAKAWAY_FROM_JOB;
 
-    if JOB.get().is_some() {
-        cmd.creation_flags(CREATE_BREAKAWAY_FROM_JOB);
-    }
+    let detach = if JOB.get().is_some() { CREATE_BREAKAWAY_FROM_JOB } else { 0 };
+    cmd.creation_flags(detach | 0x0800_0000); // CREATE_NO_WINDOW
     cmd
 }
 

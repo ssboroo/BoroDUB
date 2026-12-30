@@ -2,6 +2,8 @@
 
 ### Added
 
+- Automatic offline Mongolian dubbing on video selection with hardware-aware model selection and a manual switch. Windows launches without a console. Audio server unload retries transient connection failures once.
+
 - **RainyDUB** Mongolian interface, Mongolian target defaults and Khalkha dialogue instructions by Rainy Studio.
 
 # Changelog

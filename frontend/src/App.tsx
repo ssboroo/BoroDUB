@@ -1,3 +1,4 @@
+import { prepareLocalDub } from "./lib/autoDub";
 import StudioContact from "./components/StudioContact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -962,7 +963,15 @@ function DropZone() {
   // Видео, скачанное по ссылке, — уже проект на сервере. Ждёт здесь, как выбранный файл: «Начать обработку»
   // запускает по нему analyze с настройками этого экрана, «Ручной режим» открывает его в редакторе.
   const [fetched, setFetched] = useState<{ pid: string; title: string; duration: number | null; audioOnly: boolean; subsLang: string | null } | null>(null);
-  const pickFile = (f: File) => { setFile(f); setFetched(null); };
+  const [autoDub, setAutoDub] = useState(() => localStorage.getItem("rainydub:auto") !== "off");
+  const autoBusy = useRef(false);
+  const pickFile = (f: File) => {
+    if (autoBusy.current) return;
+    setFile(f); setFetched(null);
+    if (autoDub && !isAudioFile(f) && (f.type.startsWith("video/") || VIDEO_ACCEPT.split(",").slice(1).some(ext => f.name.toLowerCase().endsWith(ext)))) {
+      void runAutomatic(f);
+    }
+  };
   const takeFetched = (f: UrlFetch & { pid: string }) => {
     setFile(null); setSubsFile(null); setSubsTranslated(false); setSubsAlign(false);
     setFetched({ pid: f.pid, title: f.title ?? f.url, duration: f.duration, audioOnly: f.quality === "audio", subsLang: f.subsImported ? f.subsLang : null });
@@ -1132,6 +1141,39 @@ function DropZone() {
     }
   }
 
+  async function runAutomatic(input: File) {
+    autoBusy.current = true;
+    srcReq.current = "";
+    s.setStage("analyzing");
+    s.setAudioOnly(false);
+    s.setRendered(false);
+    s.setJobSteps(["download", "separating", "diarizing", "recognizing", "translating", "voicing", "assembling"]);
+    s.setProgress("download", t("drop.auto"), null);
+    s.clearResumed();
+    try {
+      await prepareLocalDub();
+      const { project_id: pid } = await api.createProject(input, null);
+      s.setPid(pid);
+      const analysis = await api.analyze(pid, "mn", "dub", "auto", "translate", "", true, false);
+      const result = await watchWithResume(pid, "analyze", analysis.job_id);
+      reportVoiceSlots((result as AnalyzeResult).post.voice_slots);
+      s.setProject(await api.getProject(pid));
+      const render = await api.render(pid);
+      await watchWithResume(pid, "render", render.job_id, "voicing");
+      s.setProject(await api.getProject(pid));
+      s.bumpDub();
+      s.setRendered(true);
+      s.setStage("editor");
+      playSfx("success");
+    } catch (err) {
+      if (err instanceof JobCancelledError) s.setProgress("", "", null);
+      else { s.setProgress("error", String(err), null); playSfx("error"); }
+      s.setStage("empty");
+    } finally {
+      autoBusy.current = false;
+    }
+  }
+
   async function run() {
     const source: { pid: string } | { file: File } | null = fetched ? { pid: fetched.pid } : file ? { file } : null;
     if (!source) return;
@@ -1265,6 +1307,13 @@ function DropZone() {
         </div>
 
         <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.5, ease: EASE, delay: 0.1 }}>
+          <label className="flex items-center gap-3 mb-3 cursor-pointer text-sm">
+            <input type="checkbox" checked={autoDub} onChange={e => {
+              setAutoDub(e.target.checked);
+              localStorage.setItem("rainydub:auto", e.target.checked ? "on" : "off");
+            }} />
+            <span>{t("drop.auto")}<small className="block text-[var(--color-muted)]">{t("drop.autoHint")}</small></span>
+          </label>
           <div
             onDragOver={(e) => { e.preventDefault(); setOver(true); }}
             onDragLeave={() => setOver(false)}

@@ -148,13 +148,22 @@ impl Server {
 
     /// Frees the memory of these models; their next request loads them again.
     pub fn unload(&self, ids: &[&str]) -> Result<(), AcppError> {
-        let resp = self
-            .http
+        self.check_alive()?;
+        let send = || self.http
             .post(format!("{}/v1/tasks/unload_models", self.base))
             .timeout(Duration::from_secs(120))
             .json(&json!({ "model_ids": ids }))
-            .send()
-            .map_err(|e| AcppError::Io(format!("audiocpp_server unload: {e}")))?;
+            .send();
+        // Retry a refused connection once, never replay an accepted or timed-out task.
+        let resp = match send() {
+            Err(e) if e.is_connect() && !e.is_timeout() => {
+                std::thread::sleep(Duration::from_millis(250));
+                self.check_alive()?;
+                send()
+            }
+            other => other,
+        }.map_err(|e| self.check_alive().err().unwrap_or_else(||
+            AcppError::Io(format!("audiocpp_server unload: {e:?}"))))?;
         let v = crate::speech::json_or_error(resp)?;
         match v.get("not_found").and_then(Value::as_array) {
             Some(missing) if !missing.is_empty() => Err(AcppError::Protocol(format!("unload: unknown models {missing:?}"))),

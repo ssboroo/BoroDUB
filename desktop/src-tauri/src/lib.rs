@@ -220,33 +220,6 @@ fn spawn_update_check(app: tauri::AppHandle, portable: bool) {
     });
 }
 
-/// Спрятать ОКНО консоли. Exe — console-subsystem (чтобы дети ffmpeg/llama/roformer наследовали ОДНУ
-/// консоль и НЕ плодили своих окон на каждый спавн). Сама консоль остаётся выделенной (дети её наследуют),
-/// прячем только её ОКНО -> исчезает чёрное окно и его пустая запись в ALT+TAB/панели задач; в переключателе
-/// остаётся лишь GUI-окно (с иконкой, см. .icon() ниже). Дети по-прежнему не открывают окон.
-#[cfg(windows)]
-fn hide_console_window() {
-    extern "system" {
-        fn GetConsoleWindow() -> isize;
-        fn ShowWindow(hwnd: isize, n_cmd_show: i32) -> i32;
-        fn GetConsoleProcessList(lpdw_process_list: *mut u32, dw_process_count: u32) -> u32;
-    }
-    unsafe {
-        // Прячем ТОЛЬКО собственную консоль. Если exe запущен ИЗ существующего терминала, наш процесс
-        // делит его консоль (к ней привязано >1 процесса) — это ЧУЖОЕ окно терминала пользователя, трогать
-        // нельзя. При двойном клике из Проводника загрузчик создаёт нам отдельную консоль (count==1).
-        let mut pids = [0u32; 4];
-        let n = GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32);
-        if n != 1 {
-            return;
-        }
-        let hwnd = GetConsoleWindow();
-        if hwnd != 0 {
-            ShowWindow(hwnd, 0); // SW_HIDE
-        }
-    }
-}
-
 /// The port of the studio's own service and whether the close question is on screen.
 #[derive(Default)]
 struct Shell {
@@ -288,8 +261,6 @@ pub fn run() {
     if !dub_server::process_group::bind_children_to_this_process() {
         eprintln!("[ERROR] процесс не встал в свой job object: сайдкары гасятся только своими деструкторами");
     }
-    #[cfg(windows)]
-    hide_console_window();
     dub_server::diagnostics::init_logging();
     let placed = match layout::resolve().and_then(|l| layout::apply_environment(&l).map(|_| l)) {
         Ok(l) => l,

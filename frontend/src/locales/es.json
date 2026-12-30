@@ -8,6 +8,8 @@
     "countHint": "Si sabes cuántas personas hablan, indica ese número. Se identificarán las mismas voces entre los fragmentos de la grabación."
   },
   "drop": {
+    "auto": "Doblaje automático al mongol",
+    "autoHint": "Al elegir un vídeo se inicia el doblaje con modelos instalados adecuados para tu equipo.",
     "title": "Suelta un video para doblar",
     "hint": "MP4 o MOV — todo se ejecuta en tu equipo",
     "start": "Iniciar procesamiento",
