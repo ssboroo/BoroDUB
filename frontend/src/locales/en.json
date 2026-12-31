@@ -495,10 +495,10 @@
     "hybridMode": "Hybrid memory mode",
     "hybridAuto": "Smart Auto — adapt to available memory",
     "hybridRainy": "RAINY LLM 4B (MN)",
-    "hybridMadlad": "MADLAD Mongolian INT8 (EN ↔ MN)",
+    "hybridMadlad": "Argos Mongolian v2 (English ↔ Mongolian)",
     "hybridQuality": "Quality — Gemma 12B",
     "hybridSpeed": "Speed — Gemma E2B",
-    "hybridHint": "Auto uses MADLAD Mongolian INT8 for English ↔ Mongolian on CPU and compact Higgs Q4 for voice. Select the source language explicitly. Other languages use legacy translation modes.",
+    "hybridHint": "Auto uses Argos Mongolian v2. The verified model archive is downloaded on first use, then translation is offline. Select the source language explicitly. Other language pairs require a different model. Research voices are optional and noncommercial.",
     "translate": "Translation",
     "translateHint": "the dub and subtitle text",
     "vision": "Frame analysis (vision)",
@@ -892,6 +892,9 @@
     "ultraInt8Hint": "Moondream fine-tune of the base model, quantized: fewer recognition errors, same 25 languages · Q8_0 ~0.7 GB"
   },
   "ttsVariant": {
+    "omniVoice": "OmniVoice 0.6B",
+    "omniKhalkha": "OmniVoice Khalkha LoRA",
+    "kittenTeacher": "Kitten Teacher MN",
     "mnResearch": "Mongolian research voice",
     "mnStandard": "Standard engines",
     "mnResearchHint": "Noncommercial only. Install the optional offline runtime first: tools/mn-tts/install.ps1. Khalkha LoRA has one fixed male voice. Write numbers and Latin abbreviations in Mongolian words.",
