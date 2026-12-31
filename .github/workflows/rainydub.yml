@@ -5,6 +5,9 @@ on:
     branches: [main]
 permissions:
   contents: read
+concurrency:
+  group: rainydub-windows-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   portable:
     runs-on: windows-latest
@@ -54,3 +57,20 @@ jobs:
         with:
           name: madlad-quality
           path: result.json
+
+  research-voice-validation:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate research voice adapter
+        run: python -m unittest discover -s scripts -p test_mn_tts_worker.py
+      - name: Check PowerShell setup syntax
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/install_mn_tts.ps1), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { $errors | Write-Error; exit 1 }
