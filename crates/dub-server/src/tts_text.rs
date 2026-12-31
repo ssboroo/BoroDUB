@@ -46,6 +46,7 @@ impl Engine {
             crate::models::SUPERTONIC_TTS => Engine::Supertonic,
             crate::models::AUDIO8_TTS => Engine::Audio8,
             q if crate::models::qwen_quant(q).is_some() => Engine::Qwen,
+            q if crate::mn_voice::is_engine(q) => Engine::Cloud,
             _ => Engine::Higgs,
         }
     }
