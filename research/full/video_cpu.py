@@ -48,13 +48,18 @@ if stage=='start':
         run(py,'-I','-X','utf8','-m','pip','install','--quiet','librosa==1.0.1','onnxruntime==1.32.0','soundfile==0.14.0','numpy==2.2.6')
         run(py,'-I','-X','utf8',APP/'voice_lab/prepare.py','--engine','kitten','--root',root,'--noncommercial')
         (root/'runtime3/expressive-v1').touch()
+    if multi and not (root/'runtime3/casting-v1').exists():
+        run(py,'-I','-m','pip','install','--quiet','webrtcvad-wheels','setuptools<81')
+        run(py,'-I','-m','pip','install','--quiet','--no-deps','Resemblyzer==0.1.4')
+        run(py,'-I','-c','from resemblyzer import VoiceEncoder; VoiceEncoder(device="cpu")')
+        (root/'runtime3/casting-v1').touch()
     if src==dest or dest.exists() or dest.with_suffix('.srt').exists():
         raise FileExistsError('Шинэ файлын нэр сонгоно уу.')
-    key=hashlib.sha256(str(("r4b",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
+    key=hashlib.sha256(str(("r5",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
     work=root/'jobs'/key
     work.mkdir(parents=True,exist_ok=True)
     os.environ['RD_WORK']=str(work)
-    for name,label in [('asr','2/5  Англи яриаг таньж байна'),('mt','3/5  Монгол хэл рүү орчуулж байна'),('voice','4/5  Монгол дуу үүсгэж байна'),('mux','5/5  MP4, SRT хадгалж байна')]:
+    for name,label in [('asr','2/5  Англи яриаг таньж байна'),('mt','3/5  Монгол хэл рүү орчуулж байна'),('cast','Дүрүүдийг ялгаж байна'),('voice','4/5  Монгол дуу үүсгэж байна'),('mux','5/5  MP4, SRT хадгалж байна')]:
         print(label,flush=True)
         run(py,'-I','-X','utf8',__file__,name,src,root,dest)
     print('Дууслаа',dest,flush=True)
@@ -121,33 +126,101 @@ elif stage=='mt' and not translated.exists():
     texts=fn(mt,'en','mn',[r[2] for r in rows])
     if not all(re.search('[А-Яа-яӨөҮүЁё]',x) for x in texts): raise ValueError('Орчуулгын мөрийг шалгана уу.')
     save(translated,[[r[0],r[1],x] for r,x in zip(rows,texts,strict=True)])
+elif stage=='cast' and multi:
+    import numpy as np, imageio_ffmpeg,torch
+    from resemblyzer import VoiceEncoder
+    torch.set_num_threads(3)
+    encoder=VoiceEncoder(device='cpu')
+    centers=[]
+    items=[]
+    rows=read(translated)
+    originals=read(transcript)
+    with tempfile.TemporaryDirectory(dir=work) as d:
+        path=Path(d)/'mono.raw'
+        run(imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-i',src,'-map','0:a:0','-ac','1','-ar','16000','-f','f32le',path)
+        pcm=np.memmap(path,dtype='<f4',mode='r')
+        try:
+            for i,(a,b,text) in enumerate(rows):
+                x=np.array(pcm[int(a*16000):int(min(a+10,b)*16000)])
+                if not len(x) or np.max(np.abs(x))<.001:raise ValueError(f'No reference {i+1}')
+                rms=float(np.sqrt(np.mean(x*x)))
+                clip=x*min(12,.09/max(rms,.001))
+                if len(clip)<24000:clip=np.tile(clip,24000//len(clip)+1)
+                vec=encoder.embed_utterance(clip)
+                scores=[float(vec@v) for v in centers]
+                score=max(scores,default=0.)
+                if score<.69:
+                    k=len(centers)
+                    centers.append(vec)
+                else:
+                    k=int(np.argmax(scores))
+                    new=centers[k]*.85+vec*.15
+                    centers[k]=new/np.linalg.norm(new)
+                raw=originals[i][2]
+                items.append(dict(line=i+1,role=str(k+1),match=round(score,3),start=round(a,2),source=raw,text=text,emotion='auto',strength=2,rms=rms))
+        finally:del pcm
+    table=work/'cast.json'
+    if not table.exists():save(table,items)
+    if os.environ.get('RD_REVIEW')=='1':
+        run('powershell.exe','-NoProfile','-ExecutionPolicy','Bypass','-File',APP/'Cast.ps1',table)
+    items=read(table)
+    if len(items)!=len(rows):raise ValueError('Invalid character table')
+    byrole={}
+    for i,it in enumerate(items):
+        if not it['text'].strip() or not it['role'].strip():raise ValueError(f'Empty role or text: {i+1}')
+        byrole.setdefault(it['role'],[]).append(i)
+    for ids in byrole.values():
+        anchor=max(ids,key=lambda i:min(6,rows[i][1]-rows[i][0])*min(1,items[i]['rms']/.025))
+        median=float(np.median([items[i]['rms'] for i in ids]))
+        for i in ids:
+            it=items[i]
+            it['anchor']=anchor
+            it['energy']=float(np.clip(it['rms']/max(median,.001),.6,1.5))
+    save(work/'directed.json',items)
+    print('Дүрийн тоо',len(byrole),flush=True)
 elif stage=='voice' and multi:
     import runpy,numpy as np,imageio_ffmpeg,soundfile as sf
     engine=runpy.run_path(str(APP/'voice_lab/worker.py'))['KittenStudent'](root/'kitten',root/'kitten-frontend/code')
     originals=read(transcript)
     rows=read(translated)
+    items=read(work/"directed.json")
     report=[]
     for i,(a,b,text) in enumerate(rows):
+        it=items[i]
+        text=it['text']
+        ra,rb,_=rows[it['anchor']]
         ref=work/'reference.wav'
-        run(imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-y','-ss',str(a),'-i',src,'-t',str(min(10,b-a)),'-vn','-ar','24000','-ac','1',ref)
+        run(imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-y','-ss',str(ra),'-i',src,'-t',str(min(10,rb-ra)),'-vn','-ar','24000','-ac','1',ref)
         x,sr=sf.read(ref,dtype='float32')
         if not len(x) or np.max(np.abs(x))<.001:raise ValueError(f'Silent reference {i+1}')
         x=x*.85/np.max(np.abs(x))
         if len(x)<sr*2:x=np.tile(np.r_[x,np.zeros(1200)],int(2*sr/len(x))+1)
         sf.write(ref,x,sr)
         raw=originals[i][2]
-        style=mode
-        if mode=='auto':
-            style='question' if '?' in raw+text else 'joy' if re.search(r'баяр|сайхан|гайхалтай|happy|wonderful',raw+' '+text,re.I) else 'sad' if re.search(r'уучла|гуниг|sorry|sad',raw+' '+text,re.I) else 'firm' if '!' in raw+text else 'natural'
-        pitch,pace,gain={'question':(1.025,1,.98),'joy':(1.04,1.045,1.06),'sad':(.964,.91,.86),'firm':(.986,1.045,1.1),'calm':(.99,.96,.93),'natural':(1,1,1)}[style]
+        style=it['emotion'] if it['emotion']!='auto' else mode
+        if style=='auto':
+            style='natural'
+            for label,pattern in [('fear',r'afraid|scared|айж|айлаа'),('anger',r'angry|shut up|уурлаж|зайл'),('surprise',r'unbelievable|wow\b|гайхалтай|үнэхээр үү'),('tender',r'love you|хайртай'),('tense',r'watch out|careful|болгоомжил|чимээгүй'),('joy',r'баяртай байна|сайхан|happy|wonderful'),('sad',r'уучла|гуниг|sorry|sad'),('question',r'\?'),('firm',r'!')]:
+                if re.search(pattern,raw+' '+text,re.I):style=label;break
+        preset={'question':(1.025,1,.98),'joy':(1.04,1.045,1.06),'sad':(.964,.91,.86),'firm':(.986,1.045,1.1),'calm':(.99,.96,.93),'natural':(1,1,1),'anger':(.978,1.065,1.14),'fear':(1.048,1.075,.94),'surprise':(1.055,1.02,1.09),'tender':(1.01,.93,.83),'tense':(.98,.955,.89)}
+        strength={1:.55,2:1,3:1.35}[it['strength']]
+        pitch,pace,gain=[1+(v-1)*strength for v in preset[style]]
+        gain*=it['energy']**.32
+        pace*=float(np.clip((len(raw.split())/max(.5,b-a)/2.7)**.13,.94,1.07))
         part=work/f'{i}.wav'
-        report.append(dict(line=i+1,reference=[a,b],style=style,source_hash=hashlib.sha256(ref.read_bytes()).hexdigest()[:12]))
-        if part.exists():continue
+        digest=hashlib.sha256(ref.read_bytes()).hexdigest()[:12]
+        cue=dict(line=i+1,role=it['role'],reference=[ra,rb],style=style,strength=it['strength'],source_hash=digest)
+        report.append(cue)
+        sig=hashlib.sha256(json.dumps([cue,text,pace,gain]).encode()).hexdigest()
+        tag=work/f'{i}.sig'
+        if part.exists() and tag.exists() and tag.read_text()==sig:continue
         audio,sr=engine.speak(text,ref,'')
         if not audio.size or not np.isfinite(audio).all() or np.max(np.abs(audio))<.001:raise ValueError('Empty speech')
         def contour(y):
             n=max(1,len(y)//2400)
             return np.sqrt(np.mean(y[:n*2400].reshape(n,-1)**2,axis=1)+1e-7) if len(y)>=2400 else np.ones(1)
+        if it['anchor']!=i:
+            x=np.frombuffer(subprocess.check_output([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-ss',str(a),'-i',str(src),'-t',str(min(15,b-a)),'-ac','1','-ar','24000','-f','f32le','-']),dtype='<f4')
         env=contour(x[:int((b-a)*sr)])
         env=np.clip((env/(np.mean(env)+1e-6))**.22,.80,1.18)
         audio=audio*np.interp(np.linspace(0,1,len(audio)),np.linspace(0,1,len(env)),env)
@@ -159,7 +232,8 @@ elif stage=='voice' and multi:
         sf.write(work/'line.wav',audio,sr)
         run(imageio_ffmpeg.get_ffmpeg_exe(),'-y','-loglevel','error','-i',work/'line.wav','-af',f'asetrate={round(sr*pitch)},aresample=24000,atempo={pace/pitch}',work/'tmp.wav')
         (work/'tmp.wav').replace(part)
-        print(i+1,style,flush=True)
+        tag.write_text(sig)
+        print(i+1,it['role'],style,flush=True)
     ref.unlink(missing_ok=True)
     save(work/'performance.json',report)
 elif stage=='voice':
@@ -186,12 +260,14 @@ elif stage=='mux':
     import imageio_ffmpeg
     ff=imageio_ffmpeg.get_ffmpeg_exe()
     rows=read(translated)
+    if multi:
+        for row,it in zip(rows,read(work/'directed.json'),strict=True):row[2]=it['text']
     rate=24000
     with wave.open(str(work/'timeline.wav'),'wb') as f:
         f.setparams((1,2,rate,0,'NONE',''))
         for i,(a,b,text) in enumerate(rows):
             start=max(f.tell(),round(a*rate))
-            stop=round(min(b,rows[i+1][0]) * rate) if i+1<len(rows) else round(b*rate)
+            stop=round(min(b+.45,rows[i+1][0]) * rate) if i+1<len(rows) else round(b*rate)
             if stop<=start:raise ValueError('Overlapping timestamps')
             while f.tell()<start:f.writeframesraw(bytes(2*min(rate,start-f.tell())))
             with wave.open(str(work/f'{i}.wav'),'rb') as clip: dur=clip.getnframes()/clip.getframerate()
@@ -205,7 +281,10 @@ elif stage=='mux':
     srt=''.join(f'{i+1}\n{stamp(a)} --> {stamp(b)}\n{t}\n\n' for i,(a,b,t) in enumerate(rows))
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         video=Path(tmp)/'dub.mp4'
-        run(ff,'-loglevel','error','-i',src,'-i',work/'timeline.wav','-filter_complex','[1:a]apad[dub]','-map','0:v:0','-map','[dub]','-c:v','libx264','-threads','3','-preset','veryfast','-crf','19','-pix_fmt','yuv420p','-c:a','aac','-shortest','-movflags','+faststart',video)
+        graph='[1:a]apad[dub]'
+        if os.environ.get('RD_BED')=='1':
+            graph='[1:a]aresample=48000,apad,asplit=2[sc][voice];[0:a]aresample=48000,volume=0.5[bed];[bed][sc]sidechaincompress=threshold=0.012:ratio=12:attack=8:release=280[low];[low][voice]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.94:level=false[dub]'
+        run(ff,'-loglevel','error','-i',src,'-i',work/'timeline.wav','-filter_complex',graph,'-map','0:v:0','-map','[dub]','-c:v','libx264','-threads','3','-preset','veryfast','-crf','19','-pix_fmt','yuv420p','-c:a','aac','-shortest','-movflags','+faststart',video)
         run(ff,'-v','error','-xerror','-i',video,'-map','0:v','-map','0:a','-t','8','-f','null','-')
         sub=Path(tmp)/'dub.srt'
         sub.write_text(srt,encoding='utf-8-sig')

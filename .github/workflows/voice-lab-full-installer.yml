@@ -97,6 +97,7 @@ jobs:
           $env:PYTHONUTF8='1'
           $dir=Join-Path $env:RUNNER_TEMP 'RainyDUB-Full-Test'
           $env:RD_STYLE='auto'
+          $env:RD_BED='1'
           $env:RD_AUTHORIZED='1'
           $work=Join-Path $env:RUNNER_TEMP 'Видео test'
           New-Item -Type Directory $work | Out-Null
@@ -112,15 +113,21 @@ jobs:
           $report=Get-ChildItem "$work/data/jobs" -Recurse -Filter performance.json | Select-Object -First 1
           $lines=Get-Content $report.FullName -Raw | ConvertFrom-Json
           if(@($lines.source_hash | Sort-Object -Unique).Count -lt 2){throw 'Only one voice sample processed'}
+          $cast=Join-Path $report.DirectoryName 'cast.json'
+          Copy-Item $cast "$work/table.json"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir/Cast.ps1" -Table "$work/table.json" -SelfTest
+          if($LASTEXITCODE){throw 'Review window failed'}
+          $reviewed=Get-Content "$work/table.json" -Raw -Encoding utf8 | ConvertFrom-Json
+          if($reviewed[0].emotion -ne 'surprise'){throw 'Review edit did not persist'}
           Get-Content $report.FullName
           Copy-Item $report.FullName evidence
           Copy-Item "$work/input.mp4","$work/output.mp4","$work/output.srt" evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-R4b-video-proof
+          name: RainyDUB-R5-video-proof
           path: evidence/*
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-Full-VoiceLab-R4b-Windows-x64
+          name: RainyDUB-Full-VoiceLab-R5-Windows-x64
           path: out/Installer/*
           if-no-files-found: error

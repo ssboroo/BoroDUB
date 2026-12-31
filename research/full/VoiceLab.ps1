@@ -38,9 +38,11 @@ $video.Add_Click({
   $save.FileName=[IO.Path]::GetFileNameWithoutExtension($pick.FileName)+'-mn.mp4'
   if($save.ShowDialog() -ne 'OK'){return}
   if((Test-Path $save.FileName) -or (Test-Path ([IO.Path]::ChangeExtension($save.FileName,'srt')))){throw 'Өөр нэр сонгоно уу.'}
-  if([Windows.Forms.MessageBox]::Show('Эхний удаа хэдэн ГБ загвар татна. Эх дууг монгол яриагаар орлоно. Зөвхөн ашиглах зөвшөөрөлтэй хоолой сонгоно уу. MP4 болон SRT хадгална.','RainyDUB','OKCancel') -ne 'OK'){return}
+  if([Windows.Forms.MessageBox]::Show('Эхний удаа хэдэн ГБ загвар татна. Эх дууг үлдээвэл гадаад яриа сул сонсогдож болно. Зөвхөн ашиглах зөвшөөрөлтэй хоолой сонгоно уу. MP4 болон SRT хадгална.','RainyDUB','OKCancel') -ne 'OK'){return}
   $env:PYTHONUTF8='1'
   $env:RD_STYLE=@('auto','calm','joy','sad','firm','single')[$styleBox.SelectedIndex]
+  $env:RD_REVIEW=if($review.Checked){'1'}else{'0'}
+  $env:RD_BED=if($bed.Checked){'1'}else{'0'}
   $env:RD_AUTHORIZED='1'
   $script:movie=$save.FileName
   Start-VoiceProcess "$PSScriptRoot\python312\python.exe" @('-I',(Quote "$PSScriptRoot\video_cpu.py"),'start',(Quote $pick.FileName),(Quote "$root\Auto3"),(Quote $script:movie)) 'video'
@@ -53,7 +55,11 @@ $engine.SelectedIndex=0
 $device=Add-Control ComboBox '' 459 90 240 32
 $device.DropDownStyle='DropDownList';$device.Items.AddRange(@('CPU','CUDA'));$device.SelectedIndex=0
 $null=Add-Control Label 'Монгол бичвэр' 24 130 700 22
-$body=Add-Control TextBox 'Сайн байна уу. Өнөөдөр тантай уулзсандаа баяртай байна.' 24 155 675 100
+$body=Add-Control TextBox 'Сайн байна уу. Өнөөдөр тантай уулзсандаа баяртай байна.' 24 155 675 66
+$review=Add-Control CheckBox 'Дүр, орчуулга, өнгө аясыг мөрөөр засах' 24 226 358 32
+$review.Checked=$true
+$bed=Add-Control CheckBox 'Эх дууг намсгаж үлдээх' 390 226 300 32
+$bed.Checked=$true
 $body.Multiline=$true;$body.ScrollBars='Vertical'
 $null=Add-Control Label 'Зөвшөөрөлтэй жишээ WAV (Kitten, OmniVoice)' 24 264 675 24
 $ref=Add-Control TextBox '' 24 290 540 30
