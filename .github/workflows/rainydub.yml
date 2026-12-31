@@ -74,3 +74,29 @@ jobs:
           $errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/install_mn_tts.ps1), [ref]$tokens, [ref]$errors) | Out-Null
           if ($errors.Count -gt 0) { $errors | Write-Error; exit 1 }
+
+  research-voice-synthesis:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install the optional CPU research runtime as a user would
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out/voice-smoke/tools/mn-tts | Out-Null
+          Copy-Item scripts/mn_tts_worker.py out/voice-smoke/tools/mn-tts/
+          Copy-Item scripts/install_mn_tts.ps1 out/voice-smoke/tools/mn-tts/install.ps1
+          & ./out/voice-smoke/tools/mn-tts/install.ps1 -Engine All -Device CPU
+      - name: Synthesize actual Mongolian speech offline
+        run: python scripts/smoke_mn_voice.py --root out/voice-smoke --out voice-samples
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mongolian-voice-samples
+          path: voice-samples/
+          if-no-files-found: warn
