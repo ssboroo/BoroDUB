@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
-import subprocess
+import runpy
 import sys
 
 os.environ["HF_HUB_OFFLINE"] = "1"
@@ -46,9 +46,15 @@ def run(request, root, output):
         style = root / "StyleTTS2"
         if not script.is_file() or not style.is_dir():
             raise FileNotFoundError("Install Kitten Teacher first")
-        subprocess.run([sys.executable, str(script), "--styletts2", str(style), "--ref",
-                        request["ref_audio"], "--text", text, "--out", str(output)],
-                       cwd=str(model), check=True)
+        os.chdir(model)
+        sys.path.insert(0, str(script.parent))
+        sys.argv = [str(script), "--styletts2", str(style), "--ref",
+                    request["ref_audio"], "--text", text, "--out", str(output)]
+        try:
+            runpy.run_path(str(script), run_name="__main__")
+        except SystemExit as e:
+            if e.code not in (None, 0):
+                raise
     else:
         from omnivoice import OmniVoice
         base = root / "omnivoice"
