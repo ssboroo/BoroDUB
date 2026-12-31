@@ -131,6 +131,7 @@ const activeVariantId = (ids: string[], sel: Selection): string | undefined =>
 
 type VariantI18n = Record<string, { label: "asrVariant.int8" | "asrVariant.ultraInt8" | "ttsVariant.drama3" | "ttsVariant.qwen" | "ttsVariant.qwenQ8" | "ttsVariant.supertonic" | "ttsVariant.audio8"; hint: "asrVariant.int8Hint" | "asrVariant.ultraInt8Hint" | "ttsVariant.drama3Hint" | "ttsVariant.qwenHint" | "ttsVariant.supertonicHint" | "ttsVariant.audio8Hint" }>;
 // Drama 3 — второй движок озвучки в том же слоте tts, что и кванты Higgs: выбирается из того же списка.
+const MN_RESEARCH_VOICES = [{id: "omnivoice", name: "OmniVoice 0.6B"}, {id: "omnivoice-khalkha", name: "OmniVoice Khalkha LoRA"}, {id: "kitten-mn", name: "Kitten Teacher MN"}];
 const TTS_IDS = ["higgs-q4_k_m", "higgs-q6_k", "higgs", "qwen3-tts", "supertonic3", "audio8", "qwen3-tts-q8_0", "drama3"];
 const TTS_VARIANT_I18N: VariantI18n = {
   drama3: { label: "ttsVariant.drama3", hint: "ttsVariant.drama3Hint" },
@@ -191,6 +192,7 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
   const dramaSaves = useRef<Promise<unknown>>(Promise.resolve());
   // Голоса выбранной облачной TTS-модели (пол/возраст/русский) для дропдауна + предупреждения о русском.
   const ttsPick = picks[TTS_IDS[0]] ?? activeVariantId(TTS_IDS, cap?.selection ?? {});
+  const researchVoice = MN_RESEARCH_VOICES.find((voice) => voice.id === selv("tts"));
   const ttsProvider = slot(cap?.selection, "tts_provider") ?? (selv("or_tts_on") === "1" ? "openrouter" : "local");
   const orTtsModel = slot(cap?.selection, ttsProvider === "google" ? "google_tts_model" : "or_tts_model") ?? "";
   useEffect(() => {
@@ -461,7 +463,24 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
           <>
             {/* Higgs and Supertonic run in the audio.cpp server on the build of this device, Qwen3-TTS on its backend module */}
             {ttsPick !== "drama3" && backendTabs("tts_backend")}
-            {variantPicker(ttsPick === "drama3" ? "Fish Audio Drama 3" : isQwenTts(ttsPick) ? "Qwen3-TTS 1.7B" : ttsPick === "supertonic3" ? "Supertonic 3" : ttsPick === "audio8" ? "Audio8 TTS" : "Higgs Audio v3", ["", "auto", "rainy", "madlad"].includes(selv("mt_mode")) ? ["higgs-q4_k_m"] : TTS_IDS, TTS_VARIANT_I18N)}
+            <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3 space-y-2">
+              <label htmlFor="mn-research-voice" className="block text-sm font-medium">{t("ttsVariant.mnResearch")}</label>
+              <select id="mn-research-voice" className={orSelectCls} value={researchVoice?.id ?? ""} disabled={!!prog} onChange={(e) => {
+                const value = e.target.value;
+                setErr(null);
+                if (!value) setPicks({});
+                api.setSelection("tts", value || "q4_k_m").then(() => { loadCap(); return refreshStatus(); }).catch(setupErr);
+              }}>
+                <option value="">{t("ttsVariant.mnStandard")}</option>
+                {MN_RESEARCH_VOICES.map((voice) => <option value={voice.id} key={voice.id}>{voice.name}</option>)}
+              </select>
+              <p className="text-xs text-[var(--color-muted)]">{t("ttsVariant.mnResearchHint")}</p>
+              {researchVoice && researchVoice.id !== "omnivoice-khalkha" && <label className="flex gap-2 items-start text-xs">
+                <input type="checkbox" checked={selv("mn_voice_consent") === "1"} onChange={(e) => api.setSelection("mn_voice_consent", e.target.checked ? "1" : "0").then(loadCap).catch(setupErr)} />
+                <span>{t("ttsVariant.mnConsent")}</span>
+              </label>}
+            </div>
+            {!researchVoice && variantPicker(ttsPick === "drama3" ? "Fish Audio Drama 3" : isQwenTts(ttsPick) ? "Qwen3-TTS 1.7B" : ttsPick === "supertonic3" ? "Supertonic 3" : ttsPick === "audio8" ? "Audio8 TTS" : "Higgs Audio v3", TTS_IDS, TTS_VARIANT_I18N)}
             {ttsPick === "drama3" && (
               <div className="px-2.5 py-2 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)]">
                 <div className="flex items-center gap-2">
@@ -479,7 +498,7 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
                 <div className="mt-1 text-[10px] leading-snug text-[var(--color-muted)]">{t("ttsVariant.dramaVramHint")}</div>
               </div>
             )}
-            {ttsPick !== "drama3" && !isQwenTts(ttsPick) && ttsPick !== "supertonic3" && rowOf("higgs-engine")}
+            {!researchVoice && ttsPick !== "drama3" && !isQwenTts(ttsPick) && ttsPick !== "supertonic3" && rowOf("higgs-engine")}
             {isQwenTts(ttsPick) && rowOf("qwen3-tts-engine")}
             {isQwenTts(ttsPick) && selv("tts_backend") !== "cpu" && rowOf(selv("tts_backend") === "vulkan" ? "qwen3-tts-vulkan" : "qwen3-tts-cuda")}
             {isQwenTts(ttsPick) && rowOf("qwen3-tts-ru-stress")}
