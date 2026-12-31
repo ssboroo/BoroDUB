@@ -467,10 +467,10 @@
     "hybridMode": "Mode mémoire hybride",
     "hybridAuto": "Auto — selon la mémoire disponible",
     "hybridRainy": "RAINY LLM 4B (mongol)",
-    "hybridMadlad": "MADLAD INT8 (anglais ↔ mongol)",
+    "hybridMadlad": "Argos mongol v2 (anglais ↔ mongol)",
     "hybridQuality": "Qualité — Gemma 12B",
     "hybridSpeed": "Vitesse — Gemma E2B",
-    "hybridHint": "Auto : MADLAD INT8 sur CPU pour anglais ↔ mongol et Higgs Q4 pour la voix. Choisissez la langue source. Pour les autres langues, utilisez un autre mode.",
+    "hybridHint": "Le mode automatique utilise Argos mongol v2. Le modèle est téléchargé et vérifié au premier usage, puis fonctionne hors ligne. Choisissez la langue source. Pour les autres paires, utilisez un autre modèle. Les voix de recherche sont non commerciales.",
     "translate": "Traduction",
     "translateHint": "texte du doublage et des sous-titres",
     "vision": "Analyse des images (vision)",
@@ -903,6 +903,9 @@
     "ultraInt8Hint": "Version du modèle de base affinée par Moondream, quantifiée : moins d'erreurs de reconnaissance, les mêmes 25 langues · Q8_0 ~0,7 Go"
   },
   "ttsVariant": {
+    "omniVoice": "OmniVoice 0.6B",
+    "omniKhalkha": "OmniVoice Khalkha LoRA",
+    "kittenTeacher": "Kitten Teacher MN",
     "mnResearch": "Voix mongoles de recherche",
     "mnStandard": "Moteurs standard",
     "mnResearchHint": "Usage non commercial uniquement. Installez d'abord l'environnement hors ligne : tools/mn-tts/install.ps1. Khalkha LoRA possède une voix masculine fixe. Écrivez les chiffres et les sigles latins en mongol.",
