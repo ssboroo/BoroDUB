@@ -47,6 +47,9 @@ jobs:
           if($p.ExitCode -ne 0 -or !(Test-Path "$stage/RainyDUB.exe")){throw "Unpack failed"}
           Remove-Item "$stage/unins*.exe","$stage/unins*.dat" -Force -ErrorAction SilentlyContinue
           Copy-Item research/full/*.ps1 $stage
+          Copy-Item scripts/madlad_worker.py "$stage/tools/madlad/madlad_worker.py" -Force
+          python research/full/test_recovery.py
+          if($LASTEXITCODE){throw 'Recovery test failed'}
           Copy-Item research/voice_lab "$stage/voice_lab" -Recurse
           Copy-Item research/full/NOTICE.txt "$stage/RESEARCH_ONLY.txt" -Force
           foreach($file in Get-ChildItem research/full/*.ps1){
@@ -58,7 +61,10 @@ jobs:
           New-Item -Type Directory $runtime | Out-Null
           $base=python -c "import sys;print(sys.base_prefix)"
           Copy-Item "$base/*.exe","$base/*.dll","$base/LICENSE.txt" $runtime
-          Copy-Item "$base/DLLs","$base/Lib" $runtime -Recurse -Exclude '__pycache__','site-packages','test','tests','idlelib','tkinter'
+          foreach($part in @("DLLs","Lib")){
+            robocopy "$base/$part" "$runtime/$part" /E /XD __pycache__ site-packages test tests idlelib tkinter /NFL /NDL /NJH /NJS
+            if($LASTEXITCODE -ge 8){throw 'Runtime copy failed'}
+          }
           & "$runtime/python.exe" -I -c "import ensurepip,ssl,venv"
           if($LASTEXITCODE){throw 'Incomplete runtime'}
       - name: Build and smoke-test full Windows setup
@@ -75,8 +81,10 @@ jobs:
           foreach($file in @('RainyDUB.exe','VoiceLab.ps1','PrepareDemo.ps1','voice_lab/worker.py','voice_lab/prepare.py','frontend/dist/index.html','tools/madlad/python.exe','python312/python.exe')){
             if(!(Test-Path "$dir/$file")){throw "Missing $file"}
           }
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir/VoiceLab.ps1" -SelfTest
-          if($LASTEXITCODE){throw 'Launcher smoke failed'}
+          $test=Start-Process powershell.exe -ArgumentList "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""$dir/VoiceLab.ps1"" -SelfTest" -PassThru -NoNewWindow
+          if(!$test.WaitForExit(45000)){$test.Kill();throw "Launcher timed out"}
+          if($test.ExitCode){throw "Launcher self test error"}
+
           & "$dir/python312/python.exe" -I -m venv "$dir/test env"
           if($LASTEXITCODE){throw 'venv creation failed'}
           & "$dir/test env/Scripts/python.exe" -m pip --version
@@ -91,5 +99,5 @@ jobs:
         if: github.ref == 'refs/heads/research/universal-repair'
         shell: pwsh
         run: |
-          gh release create full-voice-lab-v4.6.9-r1 out/Installer/RainyDUB-Full-VoiceLab-Setup-x64.exe out/Installer/SHA256SUMS.txt --target "$env:GITHUB_SHA" --prerelease --title "RainyDUB Full Voice Lab 4.6.9 R1 Research" --notes "Noncommercial full Rust/Tauri video editor with model selection launcher for Kitten, OmniVoice, OronTTS, Mongolian VITS and Meta MMS. Existing RainyDUB device activation applies. Model weights downloaded separately. Individual voice WAV smoke tests and Windows install passed; end-to-end dubbing quality and RTX 4060 performance not confirmed. Not the paid release."
+          gh release create full-voice-lab-v4.6.9-r2 out/Installer/RainyDUB-Full-VoiceLab-Setup-x64.exe out/Installer/SHA256SUMS.txt --target "$env:GITHUB_SHA" --prerelease --title "RainyDUB Full Voice Lab 4.6.9 R2 Research" --notes "Noncommercial full Rust/Tauri video editor with model selection launcher for Kitten, OmniVoice, OronTTS, Mongolian VITS and Meta MMS. Existing RainyDUB device activation applies. Model weights downloaded separately. Individual voice WAV smoke tests and Windows install passed; end-to-end dubbing quality and RTX 4060 performance not confirmed. Not the paid release."
           if($LASTEXITCODE -ne 0){throw "Publish failed"}

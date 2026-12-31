@@ -11,7 +11,7 @@ def translate_lines(model, source, target, lines):
         raise ValueError("Only validated English/Mongolian directions are exposed")
     tok = Tokenizer.from_file(str(model / "tokenizer.json"))
     tr = ctranslate2.Translator(str(model), device="cpu", compute_type="int8",
-                              intra_threads=max(1, min(6, os.cpu_count() or 1)))
+                              intra_threads=max(1, min(4, os.cpu_count() or 1)))
     result = [""] * len(lines)
     pending = []
     for index, text in enumerate(lines):
@@ -21,9 +21,14 @@ def translate_lines(model, source, target, lines):
         if len(tokens) > 450:
             raise ValueError(f"Segment {index + 1}: split long text before translating")
         pending.append((index, tokens))
-    for start in range(0, len(pending), 8):
-        batch = pending[start:start+8]
-        outputs = tr.translate_batch([tokens for _, tokens in batch], beam_size=4, max_decoding_length=256)
+    for start in range(0, len(pending), 2):
+        batch = pending[start:start+2]
+        try:
+            outputs = tr.translate_batch([tokens for _, tokens in batch], beam_size=4, max_decoding_length=256)
+        except (MemoryError, RuntimeError) as exc:
+            if not isinstance(exc, MemoryError) and not any(msg in str(exc).lower() for msg in ("memory", "allocation", "bad_alloc")):
+                raise
+            outputs = [tr.translate_batch([tokens], beam_size=1, max_decoding_length=256)[0] for _, tokens in batch]
         for (index, _), output in zip(batch, outputs, strict=True):
             tokens = output.hypotheses[0]
             if len(tokens) >= 256:
