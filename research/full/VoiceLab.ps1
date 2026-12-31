@@ -20,7 +20,26 @@ function Add-Control($type,$text,$x,$y,$w,$h){
 }
 $title=Add-Control Label 'RainyDUB · Монгол дуу оруулалт' 24 12 435 38
 $title.Font=New-Object Drawing.Font('Segoe UI',14,[Drawing.FontStyle]::Bold)
-$null=Add-Control Label 'Загвар сонгоно уу (анх удаа интернэтээр татна)' 24 62 700 22
+$video=Add-Control Button 'Видео сонгох  ·  Англи → Монгол  ·  Автомат CPU' 24 53 675 34
+$video.BackColor=[Drawing.Color]::FromArgb(193,232,255)
+$video.Add_Click({
+ try{
+  if(!$agree.Checked){throw 'Арилжааны бус нөхцөлийг зөвшөөрнө үү.'}
+  if($script:proc -and !$script:proc.HasExited){throw 'Өмнөх ажил дуусахыг хүлээнэ үү.'}
+  $pick=New-Object Windows.Forms.OpenFileDialog
+  $pick.Filter='Видео|*.mp4;*.mkv;*.mov;*.avi;*.webm'
+  if($pick.ShowDialog() -ne 'OK'){return}
+  $save=New-Object Windows.Forms.SaveFileDialog
+  $save.Filter='MP4|*.mp4'
+  $save.FileName=[IO.Path]::GetFileNameWithoutExtension($pick.FileName)+'-mn.mp4'
+  if($save.ShowDialog() -ne 'OK'){return}
+  if((Test-Path $save.FileName) -or (Test-Path ([IO.Path]::ChangeExtension($save.FileName,'srt')))){throw 'Өөр нэр сонгоно уу.'}
+  if([Windows.Forms.MessageBox]::Show('Эхний удаа хэдэн ГБ загвар татна. Нэг монгол хоолой эх дууг орлоно. MP4 болон SRT хадгална.','RainyDUB','OKCancel') -ne 'OK'){return}
+  $env:PYTHONUTF8='1'
+  $script:movie=$save.FileName
+  Start-VoiceProcess "$PSScriptRoot\python312\python.exe" @('-I',(Quote "$PSScriptRoot\video_cpu.py"),'start',(Quote $pick.FileName),(Quote "$root\Auto3"),(Quote $script:movie)) 'video'
+ }catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message)|Out-Null}
+})
 $engine=Add-Control ComboBox '' 24 90 415 32
 $engine.DropDownStyle='DropDownList'
 $engine.Items.AddRange(@('Kitten Mongolian (CPU)','OmniVoice','OronTTS','Mongolian VITS','Meta MMS Mongolian'))
@@ -53,7 +72,7 @@ function Quote([string]$s){return '"'+$s.Replace('"','\"')+'"'}
 function Start-VoiceProcess($exe,[string[]]$processArguments,$kind){
  $script:kind=$kind;$script:stdout=Join-Path $root 'stdout.log';$script:stderr=Join-Path $root 'stderr.log'
  $script:proc=Start-Process -FilePath $exe -ArgumentList ($processArguments -join ' ') -RedirectStandardOutput $script:stdout -RedirectStandardError $script:stderr -WindowStyle Hidden -PassThru
- $prep.Enabled=$false;$gen.Enabled=$false;$engine.Enabled=$false;$device.Enabled=$false;$status.Text='Ажиллаж байна…'
+ $video.Enabled=$false;$prep.Enabled=$false;$gen.Enabled=$false;$engine.Enabled=$false;$device.Enabled=$false;$status.Text='Ажиллаж байна…'
 }
 function Read-Log($path){if(!(Test-Path $path)){return ''};try{return [IO.File]::ReadAllText($path)}catch{return ''}}
 $timer=New-Object Windows.Forms.Timer;$timer.Interval=1000
@@ -63,8 +82,8 @@ $timer.Add_Tick({
  if($s.Length -gt 3000){$s=$s.Substring($s.Length-3000)}
  $log.Text=$s;$log.SelectionStart=$log.TextLength;$log.ScrollToCaret()
  if($script:proc.HasExited){
-  $code=$script:proc.ExitCode;$script:proc=$null;$prep.Enabled=$true;$gen.Enabled=$true;$engine.Enabled=$true;$device.Enabled=($engine.SelectedIndex -ne 0)
-  if($code -eq 0){$status.Text='Амжилттай.';if($script:kind -eq 'gen' -and (Test-Path $script:lastWav)){$play.Enabled=$true}}
+  $code=$script:proc.ExitCode;$script:proc=$null;$video.Enabled=$true;$prep.Enabled=$true;$gen.Enabled=$true;$engine.Enabled=$true;$device.Enabled=($engine.SelectedIndex -ne 0)
+  if($code -eq 0){$status.Text='Амжилттай.';if($script:kind -eq 'video'){Start-Process explorer.exe -ArgumentList ('/select,'+(Quote $script:movie))};if($script:kind -eq 'gen' -and (Test-Path $script:lastWav)){$play.Enabled=$true}}
   else{$status.Text="Алдаа ($code). Доорх бүртгэлийг шалгана уу."}
  }
 })

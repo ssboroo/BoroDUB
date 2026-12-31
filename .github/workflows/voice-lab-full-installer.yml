@@ -47,6 +47,7 @@ jobs:
           if($p.ExitCode -ne 0 -or !(Test-Path "$stage/RainyDUB.exe")){throw "Unpack failed"}
           Remove-Item "$stage/unins*.exe","$stage/unins*.dat" -Force -ErrorAction SilentlyContinue
           Copy-Item research/full/*.ps1 $stage
+          Copy-Item research/full/video_cpu.py $stage
           Copy-Item scripts/madlad_worker.py "$stage/tools/madlad/madlad_worker.py" -Force
           python research/full/test_recovery.py
           if($LASTEXITCODE){throw 'Recovery test failed'}
@@ -90,8 +91,29 @@ jobs:
           & "$dir/test env/Scripts/python.exe" -m pip --version
           if($LASTEXITCODE){throw 'pip failed'}
           (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()+"  RainyDUB-Full-VoiceLab-Setup-x64.exe" | Set-Content out/Installer/SHA256SUMS.txt -Encoding ascii
+      - name: Test installed English speech to Mongolian MP4 and subtitle on Windows CPU
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8='1'
+          $dir=Join-Path $env:RUNNER_TEMP 'RainyDUB-Full-Test'
+          $work=Join-Path $env:RUNNER_TEMP 'Видео test'
+          New-Item -Type Directory $work | Out-Null
+          [IO.File]::WriteAllBytes("$work/input.mp3",[Convert]::FromBase64String((Get-Content research/full/test-speech.b64 -Raw)))
+          python -m pip install imageio-ffmpeg==0.6.0
+          python "$dir/video_cpu.py" sample "$work/input.mp3" "$work/data" "$work/input.mp4"
+          if($LASTEXITCODE){throw 'Sample video failed'}
+          & "$dir/python312/python.exe" -I "$dir/video_cpu.py" start "$work/input.mp4" "$work/data" "$work/output.mp4"
+          if($LASTEXITCODE){throw 'Video test failed'}
+          if(!(Test-Path "$work/output.mp4") -or !(Test-Path "$work/output.srt")){throw 'Missing output'}
+          Get-Content "$work/output.srt"
+          New-Item -Type Directory evidence | Out-Null
+          Copy-Item "$work/input.mp4","$work/output.mp4","$work/output.srt" evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-Full-VoiceLab-R2-Windows-x64
+          name: RainyDUB-R3-video-proof
+          path: evidence/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RainyDUB-Full-VoiceLab-R3-Windows-x64
           path: out/Installer/*
           if-no-files-found: error
