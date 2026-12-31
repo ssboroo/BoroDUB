@@ -45,13 +45,14 @@ try {
     Expand-Archive $archive -DestinationPath $runtime
 } finally { if (Test-Path $archive) { Remove-Item $archive } }
 Set-Content "$runtime/python312._pth" @('python312.zip','.','Lib\site-packages','import site') -Encoding ascii
-Invoke-Checked python @('-m','pip','install','--target',"$runtime/Lib/site-packages",'--only-binary=:all:','--no-deps','ctranslate2==4.9.5','tokenizers==0.22.1','numpy==2.2.6','PyYAML==6.0.3')
+Invoke-Checked python @('-m','pip','install','--target',"$runtime/Lib/site-packages",'--only-binary=:all:','--no-deps','ctranslate2==4.9.5','tokenizers==0.22.1','numpy==2.2.6','PyYAML==6.0.3','sentencepiece==0.2.3')
 Copy-Item scripts/madlad_worker.py "$runtime/madlad_worker.py"
+Copy-Item scripts/argos_worker.py "$runtime/argos_worker.py"
 New-Item -ItemType Directory -Force "$target/tools/mn-tts" | Out-Null
 Copy-Item scripts/mn_tts_worker.py "$target/tools/mn-tts/mn_tts_worker.py"
 Copy-Item scripts/install_mn_tts.ps1 "$target/tools/mn-tts/install.ps1"
 Copy-Item docs/MN_RESEARCH_VOICES.md "$target/MN_RESEARCH_VOICES.md"
-Invoke-Checked "$runtime/python.exe" @('-I','-c',"from tokenizers import Tokenizer; import ctranslate2; assert hasattr(Tokenizer, 'encode'); assert 'int8' in ctranslate2.get_supported_compute_types('cpu')")
+Invoke-Checked "$runtime/python.exe" @('-I','-c',"from tokenizers import Tokenizer; import ctranslate2, sentencepiece; assert hasattr(Tokenizer, 'encode'); assert 'int8' in ctranslate2.get_supported_compute_types('cpu')")
 Get-FileHash "$target/RainyDUB.exe" -Algorithm SHA256
 
 $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
@@ -64,7 +65,7 @@ if ($env:CI) {
 $testDir = Join-Path ([System.IO.Path]::GetTempPath()) 'RainyDUB-Smoke'
 $proc = Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',('/DIR="' + $testDir + '"')) -Wait -PassThru
 if ($proc.ExitCode -ne 0) { throw 'Install test failed' }
-foreach ($file in @('RainyDUB.exe','portable.flag','frontend/dist/index.html','tools/madlad/python.exe','tools/madlad/madlad_worker.py','tools/mn-tts/mn_tts_worker.py','tools/mn-tts/install.ps1','MN_RESEARCH_VOICES.md')) {
+foreach ($file in @('RainyDUB.exe','portable.flag','frontend/dist/index.html','tools/madlad/python.exe','tools/madlad/madlad_worker.py','tools/madlad/argos_worker.py','tools/mn-tts/mn_tts_worker.py','tools/mn-tts/install.ps1','MN_RESEARCH_VOICES.md')) {
     if (!(Test-Path (Join-Path $testDir $file))) { throw "Missing $file" }
 }
 Write-Host 'Installer smoke test passed'
