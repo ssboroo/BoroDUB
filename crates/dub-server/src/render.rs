@@ -578,7 +578,7 @@ fn voice_clone_guarded(
     opts: &str,
     expected: f64,
 ) -> Result<(Vec<f32>, i32), String> {
-    let timeout = guard_timeout(engine.name(), expected);
+    let timeout = if matches!(engine.as_ref(), TtsEngine::Research(_)) { guard_timeout(engine.name(), expected).max(Duration::from_secs(180)) } else { guard_timeout(engine.name(), expected) };
     let started = std::time::Instant::now();
     let (tx, rx) = mpsc::channel();
     let eng = engine.clone();
@@ -1224,7 +1224,7 @@ fn sent_params(engine: &TtsEngine, opts: &str, text: &str, lang: &str) -> Result
     Ok(match engine {
         TtsEngine::Higgs(_) => serde_json::Value::Object(higgs_options(opts, text, lang)?).to_string(),
         TtsEngine::Audio8(_) => serde_json::Value::Object(audio8_options(opts, text, lang)?).to_string(),
-        TtsEngine::Qwen(_) | TtsEngine::Drama(_) | TtsEngine::Supertonic(_) => opts.to_string(),
+        TtsEngine::Qwen(_) | TtsEngine::Drama(_) | TtsEngine::Supertonic(_) | TtsEngine::Research(_) => opts.to_string(),
     })
 }
 
@@ -1254,7 +1254,12 @@ fn load_tts(paths: &RenderPaths, lang: &str, progress: &Progress) -> Result<Arc<
 fn tts_key(paths: &RenderPaths, lang: &str) -> String {
     let mr = &paths.models_root;
     let build = crate::acpp::build_for(crate::models::server_choice(mr, "tts_backend")).map_or_else(|e| e, |b| format!("{b:?}"));
-    if let Some(quant) = crate::models::qwen_quant(&paths.higgs_quant) {
+    if crate::mn_voice::is_engine(&paths.higgs_quant) {
+        let sel = crate::models::load_selection(mr);
+        format!("mn-research:{}:{lang}:{}:{}", paths.higgs_quant,
+            sel.get("tts_backend").and_then(|v| v.as_str()).unwrap_or("auto"),
+            sel.get("mn_voice_consent").and_then(|v| v.as_str()).unwrap_or("0"))
+    } else if let Some(quant) = crate::models::qwen_quant(&paths.higgs_quant) {
         format!("qwen:{quant}:{build}:{lang}:{}", qwen_stress(mr, lang))
     } else if paths.higgs_quant == crate::models::SUPERTONIC_TTS {
         format!("supertonic:{build}:{lang}")
@@ -1269,6 +1274,11 @@ fn tts_key(paths: &RenderPaths, lang: &str) -> String {
 
 /// Загрузить локальный TTS, выбранный в настройках, с сообщением в журнал.
 fn load_tts_engine(paths: &RenderPaths, lang: &str, progress: &Progress) -> Result<TtsEngine, String> {
+    if crate::mn_voice::is_engine(&paths.higgs_quant) {
+        emit(progress, "tts", &format!("{} · offline research TTS", paths.higgs_quant));
+        crate::acpp::stop();
+        return Ok(TtsEngine::Research(crate::mn_voice::Voice::load(&paths.repo_root, &paths.models_root, &paths.higgs_quant, lang)?));
+    }
     if let Some(quant) = crate::models::qwen_quant(&paths.higgs_quant) {
         let build = crate::models::qwen_build(&paths.models_root)?;
         if !crate::models::qwen_library_installed(&paths.models_root, build)
@@ -1323,6 +1333,7 @@ pub enum TtsEngine {
     Qwen(QwenVoices),
     Supertonic(SupertonicVoices),
     Audio8(crate::audio8::Model),
+    Research(crate::mn_voice::Voice),
 }
 
 impl TtsEngine {
@@ -1336,6 +1347,7 @@ impl TtsEngine {
             return Err(t!("render-supertonic-voice-other-engine", voice = ref_wav.to_string()));
         }
         match self {
+            TtsEngine::Research(voice) => voice.speak(text, lang, ref_wav, ref_text, opts),
             TtsEngine::Qwen(voices) => voices.speak(text, ref_wav, ref_text, opts),
             TtsEngine::Supertonic(voices) => voices.speak(text, ref_wav, opts),
             TtsEngine::Higgs(e) => e.speak(&qwentts::stress_marks(text, false), lang, ref_wav, ref_text, opts),
@@ -1364,6 +1376,7 @@ impl TtsEngine {
             TtsEngine::Qwen(_) => "qwen",
             TtsEngine::Supertonic(_) => "supertonic",
             TtsEngine::Audio8(_) => "audio8",
+            TtsEngine::Research(_) => "mn-research",
         }
     }
 
@@ -1380,6 +1393,7 @@ impl TtsEngine {
             TtsEngine::Drama(e) => e.cancel(),
             TtsEngine::Qwen(voices) => voices.cancel(),
             TtsEngine::Audio8(m) => m.cancel(),
+            TtsEngine::Research(voice) => voice.cancel(),
             TtsEngine::Supertonic(_) => {}
         }
     }
@@ -2204,6 +2218,8 @@ fn build_dub_pass(
             crate::models::openrouter_tts_voice(&paths.models_root)
         )
     }
+    } else if crate::mn_voice::is_engine(&paths.higgs_quant) {
+        format!("mn-research:{}", paths.higgs_quant)
     } else if let Some(quant) = crate::models::qwen_quant(&paths.higgs_quant) {
         if qwen_stress(&paths.models_root, &proj.tgt_lang) {
             format!("qwen:{quant}+ru-stress{}", stress_tag(&paths.models_root, &proj.tgt_lang))
