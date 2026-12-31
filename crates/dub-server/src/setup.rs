@@ -37,6 +37,9 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use serde_json::{json, Value};
 
+#[path = "install_file.rs"]
+mod install_file;
+
 // ── Тип файла-члена компонента ──────────────────────────────────────────────
 
 /// Одна закачиваемая единица компонента: закреплённый URL + относительный путь назначения (от repo_root) +
@@ -3911,7 +3914,7 @@ fn write_entry(entry: &mut impl Read, out: &Path, mode: Option<u32>) -> Result<(
     }
     #[cfg(not(unix))]
     let _ = mode;
-    std::fs::rename(&tmp, out).map_err(|e| t!("setup-finalize", path = out.display().to_string(), error = e.to_string()))?;
+    install_file::replace_staged(&tmp, out).map_err(|e| t!("setup-finalize", path = out.display().to_string(), error = e.to_string()))?;
     Ok(())
 }
 

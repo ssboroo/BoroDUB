@@ -1103,6 +1103,12 @@ fn ensure_job_components(
     let ctl = jobs::current();
     let cancel = move || ctl.as_ref().is_some_and(|c| c.is_cancelled());
     if !need.is_empty() {
+        // Jobs are serialized here. Stop our own cached sidecars before repairing shared CUDA libraries.
+        #[cfg(windows)]
+        if need.iter().any(|id| matches!(id.as_str(), "cuda-runtime" | "cuda12-runtime" | "cudnn" | "onnxruntime" | "onnxruntime-gpu")) {
+            crate::tts_host::unload();
+            crate::acpp::stop();
+        }
         setup::download_components(repo_root, &need, &cancel, progress).map_err(|e| e.detail)?;
     }
     if need_diar {

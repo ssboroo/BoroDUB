@@ -11,6 +11,12 @@ try {
     & $testBin
     if ($LASTEXITCODE -ne 0) { throw 'CUDA recovery tests failed' }
 } finally { if (Test-Path $testBin) { Remove-Item $testBin } }
+$lockTestBin = Join-Path ([System.IO.Path]::GetTempPath()) ('rainydub-dll-lock-' + [Guid]::NewGuid().ToString() + '.exe')
+try {
+    Invoke-Checked rustc @('--edition=2021','--test','crates/dub-server/src/install_file.rs','-o',$lockTestBin)
+    & $lockTestBin
+    if ($LASTEXITCODE -ne 0) { throw 'Windows DLL replacement regression tests failed' }
+} finally { if (Test-Path $lockTestBin) { Remove-Item $lockTestBin } }
 Push-Location frontend
 try {
     Invoke-Checked npm.cmd @('ci')
