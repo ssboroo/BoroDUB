@@ -152,10 +152,10 @@ export default function LlmProviders({ selection, hasOrKey, onChanged }: {
       {(llmProviderOf(selection, "llm") === "local" || llmProviderOf(selection, "vision") === "local") && (
         <div className={`${rowCls} space-y-1.5`}>
           <label htmlFor="hybrid-mode" className="block text-[12px] font-medium">{t("providers.hybridMode")}</label>
-          <select id="hybrid-mode" value={sel("mt_mode") || "auto"} className={selectCls}
+          <select id="hybrid-mode" value={sel("mt_mode") === "madlad" ? "argos" : sel("mt_mode") || "auto"} className={selectCls}
             onChange={(e) => { void set("mt_mode", e.target.value); }}>
             <option value="auto">{t("providers.hybridAuto")}</option>
-            <option value="madlad">{t("providers.hybridMadlad")}</option>
+            <option value="argos">{t("providers.hybridMadlad")}</option>
             <option value="rainy">{t("providers.hybridRainy")}</option>
             <option value="quality">{t("providers.hybridQuality")}</option>
             <option value="speed">{t("providers.hybridSpeed")}</option>
