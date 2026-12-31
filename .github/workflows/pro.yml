@@ -72,7 +72,7 @@ jobs:
           Write-Host $p.MainWindowTitle
           $p.Kill()
           (Get-FileHash $exe -Algorithm SHA256).Hash | Set-Content out/Installer/SHA256.txt
-      - name: Test installed English speech to Mongolian MP4 and subtitle on Windows CPU
+      - name: Prepare installed CPU runtime and download dependencies
         shell: pwsh
         run: |
           $env:PYTHONUTF8='1'
@@ -86,6 +86,21 @@ jobs:
           python -m pip install imageio-ffmpeg==0.6.0
           python "$dir/video_cpu.py" sample "$work/input.mp3" "$work/data" "$work/input.mp4"
           if($LASTEXITCODE){throw 'Sample video failed'}
+          $source=Get-Content "$dir/video_cpu.py" -Raw -Encoding utf8
+          $prep=$source.Substring(0,$source.IndexOf("    if src==dest"))
+          Set-Content "$dir/prepare-test.py" $prep -Encoding utf8
+          & "$dir/python312/python.exe" -I -X utf8 "$dir/prepare-test.py" start "$work/input.mp4" "$work/data" "$work/output.mp4"
+          if($LASTEXITCODE){throw 'First run dependency setup failed'}
+      - name: Load models and dub using unmodified installed application
+        timeout-minutes: 18
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8='1'
+          $dir=Join-Path $env:RUNNER_TEMP 'RainyDUB-Full-Test'
+          $work=Join-Path $env:RUNNER_TEMP 'Видео test'
+          $env:RD_LANG='en'
+          $env:RD_STYLE='auto'
+          $env:RD_BED='0'
           & "$dir/python312/python.exe" -I -X utf8 "$dir/video_cpu.py" start "$work/input.mp4" "$work/data" "$work/output.mp4"
           if($LASTEXITCODE){throw 'Video test failed'}
           if(!(Test-Path "$work/output.mp4") -or !(Test-Path "$work/output.srt")){throw 'Missing output'}
@@ -95,6 +110,13 @@ jobs:
           $captions=Get-Content "$work/output.srt" -Raw
           if($captions -notmatch 'Хүлээлгэсэнд'){throw 'Wrong subject in apology'}
           if($captions -notmatch 'Хаалг' -or $captions -notmatch 'аяга\s+ус'){throw 'Lost door or water in translation'}
+      - name: Validate multilingual output
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8='1'
+          $dir=Join-Path $env:RUNNER_TEMP 'RainyDUB-Full-Test'
+          $work=Join-Path $env:RUNNER_TEMP 'Видео test'
           & "$work/data/runtime3/Scripts/python.exe" -I -X utf8 -c "import sys,runpy,pathlib;fn=runpy.run_path(sys.argv[1])['translate_lines'];print(fn(pathlib.Path(sys.argv[2]),'ko','mn',['오늘은 날씨가 정말 좋아요.','明日また会いましょう。','Где находится ближайшая больница?','我明天去学校。','The train leaves tomorrow.']))" "$dir/madlad_worker.py" "$work/data/base-mt"
           if($LASTEXITCODE){throw 'Translation quality pass failed'}
           New-Item -Type Directory evidence | Out-Null
@@ -103,6 +125,14 @@ jobs:
           if(@($lines.source_hash | Sort-Object -Unique).Count -lt 2){throw 'Only one voice sample processed'}
           Get-Content $report.FullName
 
+      - name: Verify cast form edits on actual output
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8='1'
+          $dir=Join-Path $env:RUNNER_TEMP 'RainyDUB-Full-Test'
+          $work=Join-Path $env:RUNNER_TEMP 'Видео test'
+          $report=Get-ChildItem "$work/data/jobs" -Recurse -Filter performance.json | Select-Object -First 1
           $cast=Join-Path $report.DirectoryName 'cast.json'
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir/Cast.ps1" -Table "$cast" -SelfTest
           if($LASTEXITCODE){throw "Review failed"}
