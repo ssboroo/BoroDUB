@@ -2,7 +2,7 @@
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
-$items=@(Get-Content -LiteralPath $Table -Raw -Encoding UTF8 | ConvertFrom-Json)
+$items=[object[]](Get-Content -LiteralPath $Table -Raw -Encoding UTF8 | ConvertFrom-Json)
 $window=New-Object Windows.Forms.Form
 $window.Text='RainyDUB · Дүр ба жүжиглэлт'
 $window.Width=1120
