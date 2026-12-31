@@ -20,7 +20,11 @@ function Add-Control($type,$text,$x,$y,$w,$h){
 }
 $title=Add-Control Label 'RainyDUB · Монгол дуу оруулалт' 24 12 435 38
 $title.Font=New-Object Drawing.Font('Segoe UI',14,[Drawing.FontStyle]::Bold)
-$video=Add-Control Button 'Видео сонгох  ·  Англи → Монгол  ·  Автомат CPU' 24 53 675 34
+$video=Add-Control Button 'Видео сонгох  ·  Англи → Монгол  ·  Автомат CPU' 24 53 400 34
+$styleBox=Add-Control ComboBox '' 435 56 264 30
+$styleBox.DropDownStyle='DropDownList'
+$styleBox.Items.AddRange(@('Олон хоолой · Автомат','Олон хоолой · Тайван','Олон хоолой · Баяртай','Олон хоолой · Гунигтай','Олон хоолой · Шийдэмгий','Нэг хоолой · MMS'))
+$styleBox.SelectedIndex=0
 $video.BackColor=[Drawing.Color]::FromArgb(193,232,255)
 $video.Add_Click({
  try{
@@ -34,8 +38,10 @@ $video.Add_Click({
   $save.FileName=[IO.Path]::GetFileNameWithoutExtension($pick.FileName)+'-mn.mp4'
   if($save.ShowDialog() -ne 'OK'){return}
   if((Test-Path $save.FileName) -or (Test-Path ([IO.Path]::ChangeExtension($save.FileName,'srt')))){throw 'Өөр нэр сонгоно уу.'}
-  if([Windows.Forms.MessageBox]::Show('Эхний удаа хэдэн ГБ загвар татна. Нэг монгол хоолой эх дууг орлоно. MP4 болон SRT хадгална.','RainyDUB','OKCancel') -ne 'OK'){return}
+  if([Windows.Forms.MessageBox]::Show('Эхний удаа хэдэн ГБ загвар татна. Эх дууг монгол яриагаар орлоно. Зөвхөн ашиглах зөвшөөрөлтэй хоолой сонгоно уу. MP4 болон SRT хадгална.','RainyDUB','OKCancel') -ne 'OK'){return}
   $env:PYTHONUTF8='1'
+  $env:RD_STYLE=@('auto','calm','joy','sad','firm','single')[$styleBox.SelectedIndex]
+  $env:RD_AUTHORIZED='1'
   $script:movie=$save.FileName
   Start-VoiceProcess "$PSScriptRoot\python312\python.exe" @('-I',(Quote "$PSScriptRoot\video_cpu.py"),'start',(Quote $pick.FileName),(Quote "$root\Auto3"),(Quote $script:movie)) 'video'
  }catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message)|Out-Null}

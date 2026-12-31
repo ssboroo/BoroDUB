@@ -96,9 +96,11 @@ jobs:
         run: |
           $env:PYTHONUTF8='1'
           $dir=Join-Path $env:RUNNER_TEMP 'RainyDUB-Full-Test'
+          $env:RD_STYLE='auto'
+          $env:RD_AUTHORIZED='1'
           $work=Join-Path $env:RUNNER_TEMP 'Видео test'
           New-Item -Type Directory $work | Out-Null
-          [IO.File]::WriteAllBytes("$work/input.mp3",[Convert]::FromBase64String((Get-Content research/full/test-speech.b64 -Raw)))
+          [IO.File]::WriteAllBytes("$work/input.mp3",[Convert]::FromBase64String((Get-Content research/full/dialogue.b64 -Raw)))
           python -m pip install imageio-ffmpeg==0.6.0
           python "$dir/video_cpu.py" sample "$work/input.mp3" "$work/data" "$work/input.mp4"
           if($LASTEXITCODE){throw 'Sample video failed'}
@@ -107,13 +109,18 @@ jobs:
           if(!(Test-Path "$work/output.mp4") -or !(Test-Path "$work/output.srt")){throw 'Missing output'}
           Get-Content "$work/output.srt"
           New-Item -Type Directory evidence | Out-Null
+          $report=Get-ChildItem "$work/data/jobs" -Recurse -Filter performance.json | Select-Object -First 1
+          $lines=Get-Content $report.FullName -Raw | ConvertFrom-Json
+          if(@($lines.source_hash | Sort-Object -Unique).Count -lt 2){throw 'Only one voice sample processed'}
+          Get-Content $report.FullName
+          Copy-Item $report.FullName evidence
           Copy-Item "$work/input.mp4","$work/output.mp4","$work/output.srt" evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-R3-video-proof
+          name: RainyDUB-R4-video-proof
           path: evidence/*
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-Full-VoiceLab-R3-Windows-x64
+          name: RainyDUB-Full-VoiceLab-R4-Windows-x64
           path: out/Installer/*
           if-no-files-found: error
