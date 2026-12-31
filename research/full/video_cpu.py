@@ -60,8 +60,11 @@ def import_srt(path):
 def phrase(t):
     key=re.sub(r'[^\w\s]', '', t.casefold())
     key=' '.join(key.split())
+    key=re.sub(r'^(hi|hello|hey) (?=(?:im |i am |sorry |thank |how |please ))','',key)
     key=re.sub(r'^i (?:am|m) ', 'im ',key)
     key=re.sub(r'\b(?:so|very|really) (happy|glad|sorry)\b',r'\1',key)
+    if re.fullmatch(r'(?:(?:im |i )?sorry (?:that )?(?:i kept|to keep|for keeping) you waiting|sorry for the wait)',key):
+        return 'Хүлээлгэсэнд уучлаарай.'
     if re.fullmatch(r'(?:can you |could you |please )?open the door(?: please)? (?:i need|i want|id like) (?:a |one )?glass of water',key):
         return 'Хаалгаа нээгээч. Аяга ус хэрэгтэй байна.'
     return {
@@ -141,7 +144,7 @@ if stage=='start':
         (root/'runtime3/casting-v1').touch()
     if src==dest or dest.exists() or dest.with_suffix('.srt').exists():
         raise FileExistsError('Шинэ файлын нэр сонгоно уу.')
-    key=hashlib.sha256(str(("r71",lang,str(side),hashlib.sha256(side.read_bytes()).hexdigest() if side else "",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
+    key=hashlib.sha256(str(("r72",lang,str(side),hashlib.sha256(side.read_bytes()).hexdigest() if side else "",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
     work=root/'jobs'/key
     work.mkdir(parents=True,exist_ok=True)
     os.environ['RD_WORK']=str(work)
