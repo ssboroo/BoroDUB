@@ -459,10 +459,10 @@
     "hybridMode": "混合内存模式",
     "hybridAuto": "智能自动 — 根据可用内存调整",
     "hybridRainy": "RAINY LLM 4B（蒙古语）",
-    "hybridMadlad": "MADLAD INT8（英语 ↔ 蒙古语）",
+    "hybridMadlad": "Argos 蒙古语 v2（英语 ↔ 蒙古语）",
     "hybridQuality": "质量 — Gemma 12B",
     "hybridSpeed": "速度 — Gemma E2B",
-    "hybridHint": "自动模式：CPU 上的 MADLAD INT8 用于英语 ↔ 蒙古语，Higgs Q4 用于配音。请明确选择源语言。其他语言请选择其他翻译模式。",
+    "hybridHint": "自动模式使用 Argos 蒙古语 v2。首次使用时下载并校验模型，此后离线翻译。请明确选择源语言。其他语言对需要其他模型。研究语音仅限非商业用途。",
     "translate": "翻译",
     "translateHint": "配音和字幕文本",
     "vision": "画面分析（视觉）",
@@ -881,6 +881,9 @@
     "ultraInt8Hint": "Moondream 在基础模型上微调并量化的版本：识别错误更少，同样支持 25 种语言 · Q8_0 约 0.7 GB"
   },
   "ttsVariant": {
+    "omniVoice": "OmniVoice 0.6B",
+    "omniKhalkha": "OmniVoice Khalkha LoRA",
+    "kittenTeacher": "Kitten Teacher MN",
     "mnResearch": "蒙古语研究语音",
     "mnStandard": "标准语音引擎",
     "mnResearchHint": "仅限非商业用途。先安装离线运行环境：tools/mn-tts/install.ps1。Khalkha LoRA 仅有一个固定男声。请用蒙古语文字写出数字和拉丁字母缩写。",
