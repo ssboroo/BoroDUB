@@ -1003,6 +1003,17 @@ pub fn manifest() -> Vec<Component> {
             external_url: None,
         },
         Component {
+            id: "argos-mn",
+            name: "Argos Mongolian v2 (EN ↔ MN)".into(),
+            purpose: "Offline CPU translation · model downloaded and hash-checked on first use".into(),
+            requirement: Requirement::Optional,
+            delivery: Delivery::Bundled,
+            size: 0,
+            files: &[],
+            markers: &[Marker { rel: "tools/madlad/python.exe", expect: 0 }, Marker { rel: "tools/madlad/argos_worker.py", expect: 0 }],
+            external_url: None,
+        },
+        Component {
             id: "madlad-mn",
             name: "MADLAD Mongolian INT8 (EN ↔ MN)".into(),
             purpose: "Offline machine translation · English ↔ Mongolian".into(),
@@ -2475,7 +2486,7 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
         if c.requirement != Requirement::Required {
             continue;
         }
-        let is_gemma = c.id.starts_with("gemma") || ["rainy-llm", "madlad-mn", "madlad-runtime", "llama"].contains(&c.id.as_str());
+        let is_gemma = c.id.starts_with("gemma") || ["rainy-llm", "argos-mn", "madlad-mn", "madlad-runtime", "llama"].contains(&c.id.as_str());
         let is_higgs = c.id.starts_with("higgs");
         let is_asr = c.id.starts_with("parakeet") || c.id.starts_with("crisperwhisper") || c.id == "langid" || c.id.starts_with("transcribe-engine");
         if (cloud_llm && is_gemma) || ((cloud_tts || research_tts) && is_higgs) || (cloud_asr && is_asr) {
@@ -2485,7 +2496,7 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
     if !cloud_llm {
         let preferred = crate::models::preferred_mt_component(&mroot, &crate::models::load_selection(&mroot));
         for c in &mut comps {
-            if c.id.starts_with("gemma") || ["rainy-llm", "madlad-mn"].contains(&c.id.as_str()) {
+            if c.id.starts_with("gemma") || ["rainy-llm", "argos-mn", "madlad-mn"].contains(&c.id.as_str()) {
                 c.requirement = if c.id == preferred { Requirement::Required } else { Requirement::Optional };
             }
         }
@@ -2529,7 +2540,7 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
     installed_variant_covers_group(&mut comps);
     // Nano requires its own selected weights even if a previous installation still has a large Higgs variant.
     let sel = crate::models::load_selection(&mroot);
-    if matches!(crate::models::mt_mode(&sel), "auto" | "rainy" | "madlad") {
+    if matches!(crate::models::mt_mode(&sel), "auto" | "rainy" | "argos") {
         for c in &mut comps {
             if !cloud_llm && c.id == crate::models::preferred_mt_component(&mroot, &sel) {
                 c.requirement = Requirement::Required;
