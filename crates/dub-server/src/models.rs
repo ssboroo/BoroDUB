@@ -1132,7 +1132,7 @@ pub fn preferred_mt_component(mroot: &Path, sel: &Value) -> String {
     }
 }
 
-/// The MADLAD worker is an encoder-decoder translator, not a chat model.
+/// A dedicated encoder-decoder translator, not a chat model (legacy function name for compatibility).
 pub fn madlad_selected(sel: &Value) -> bool {
     matches!(mt_mode(sel), "auto" | "argos")
 }
