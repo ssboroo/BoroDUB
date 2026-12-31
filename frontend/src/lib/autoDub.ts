@@ -29,8 +29,13 @@ export async function prepareLocalDub() {
   const [status, {hardware}] = await Promise.all([api.setupStatus(), api.hwPresets()]);
   const plan = localPlan(status, hardware.totalVramGb);
   const current = (await api.capabilities()).selection;
+  const research = ["omnivoice", "omnivoice-khalkha", "kitten-mn"].includes(String(current?.tts));
   for (const [key,value] of Object.entries(plan.options)) {
+    if (research && key === "tts_backend") continue;
     if (current?.[key] !== value) await api.setSelection(key,value);
   }
-  for (const id of plan.engines) await api.selectModel(id);
+  for (const [index, id] of plan.engines.entries()) {
+    if (research && index === 0) continue;
+    await api.selectModel(id);
+  }
 }
