@@ -254,12 +254,7 @@ fn confirm_close(app: &tauri::AppHandle) {
     }
 }
 
-#[cfg(windows)]
-mod license;
-
 pub fn run() {
-    #[cfg(windows)]
-    if let Err(message) = license::verify() { fatal(message); return; }
     std::env::set_var("STUDIO_TELEMETRY", "0");
     // Что бы ни завершило процесс — окно, диспетчер задач, taskkill, падение, — llama-server,
     // bs_roformer-cli, whisper и ffmpeg уходят вместе с ним.
