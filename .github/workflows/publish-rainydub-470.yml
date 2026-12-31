@@ -37,6 +37,10 @@ jobs:
             echo "publish=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          if ! gh run view "$RUN_ID" --repo "$GITHUB_REPOSITORY" --json jobs | jq -e '.jobs | any(.name=="research-voice-synthesis" and .conclusion=="success")'; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           current=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
           if [ "$current" != "$EXPECTED_SHA" ]; then
             echo "publish=false" >> "$GITHUB_OUTPUT"
@@ -62,4 +66,4 @@ jobs:
           test -f release/RainyDUB-Setup-x64.exe
           python -c 'from pathlib import Path; p=Path("release/RainyDUB-Setup-x64.exe"); assert p.stat().st_size > 1000000; assert p.open("rb").read(2)==b"MZ"'
           (cd release && sha256sum RainyDUB-Setup-x64.exe > SHA256SUMS.txt)
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$EXPECTED_SHA" --prerelease --title 'RainyDUB 4.7.0 (free noncommercial evaluation)' --notes 'Free Windows installer with no device activation. Optional OmniVoice, Khalkha LoRA and Kitten Teacher integrations require separate runtime and model installation; the weights are not bundled. Model terms restrict commercial use, and reference voices require permission. CI checks the installer, translation sanity and worker request validation; model audio quality and full video playback are not yet certified.' release/RainyDUB-Setup-x64.exe release/SHA256SUMS.txt
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$EXPECTED_SHA" --prerelease --title 'RainyDUB 4.7.0 (free noncommercial evaluation)' --notes 'Free Windows installer with no device activation. Optional OmniVoice, Khalkha LoRA and Kitten Teacher integrations require separate runtime and model installation; the weights are not bundled. Model terms restrict commercial use, and reference voices require permission. CI checks the installer, Argos translation sanity, worker request validation and actual offline voice synthesis. Native-speaker audio quality and full video playback are not yet certified.' release/RainyDUB-Setup-x64.exe release/SHA256SUMS.txt
