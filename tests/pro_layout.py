@@ -9,12 +9,13 @@ def serve(route):
     if path.is_relative_to(base) and path.is_file():
         route.fulfill(path=path,content_type='application/javascript' if rel.endswith('.js') else mimetypes.guess_type(rel)[0] or 'application/octet-stream')
     elif rel=='setup/status':route.fulfill(json={'ready':False,'components':[],'gpu':{}})
+    elif rel=='journal' and route.request.method=='GET':route.fulfill(json=[])
     elif rel=='projects':route.fulfill(json={'projects':[]})
     elif rel=='url/fetches':route.fulfill(json={'fetches':[]})
     elif rel=='url/tool':route.fulfill(json={'installed':False,'updating':False})
     elif rel=='voices':route.fulfill(json={'voices':[]})
     elif rel=='settings/launch':route.fulfill(json={'defaults':dict(audio='dub',subs='translate',burn=False,detect_text=False,src_lang='auto',tgt_lang='mn',speaker_count=0,casting=False,casting_ref='',content_type='auto',vo_gain_db=0,tr_style='',tr_style_custom='',sub_blur=False,keep_orig=False,container='mp4',voice_src='clone',voice_slots_m=[],voice_slots_f=[]),'saved':True})
-    elif rel=='engine/capabilities':route.fulfill(json={'selection':{},'components':[],'engines':[]})
+    elif rel=='engine/capabilities':route.fulfill(json={'selection':{},'device':'CPU','asr_label':'Whisper','asr_model':'small','voice_modes':[],'languages':['mn'],'components':[],'engines':[]})
     elif route.request.method in ['POST','PATCH','PUT']:route.fulfill(json={'ok':True})
     else:route.fulfill(status=404,json={'error':'preview'})
 with sync_playwright() as p:
