@@ -27,11 +27,18 @@ def fetch(url, path, sha=None):
             actual=hashlib.file_digest(f,"sha256").hexdigest()
         if actual!=sha: raise RuntimeError(f"hash mismatch: {path.name}")
 def main():
-    p=argparse.ArgumentParser();p.add_argument("model",choices=["argos","madlad","madlad-base"]);p.add_argument("--out",required=True);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("model",choices=["argos","nllb","madlad","madlad-base"]);p.add_argument("--out",required=True);args=p.parse_args()
     with tempfile.TemporaryDirectory() as td:
         root=pathlib.Path(td); started=time.monotonic()
+        revision=None
         if args.model=="argos":
             prepare_argos(root,"en","mn",True)
+        elif args.model=="nllb":
+            from huggingface_hub import HfApi, snapshot_download
+            repo="Tsengel-mn/nllb-3.3b-mongolian-ct2-int8"
+            revision=HfApi().model_info(repo).sha
+            print("NLLB immutable snapshot:", revision, flush=True)
+            snapshot_download(repo,revision=revision,local_dir=root,allow_patterns=["model.bin","config.json","*vocabulary*","tokenizer*","sentencepiece*","special_tokens_map.json","README.md"])
         else:
             prefix="https://huggingface.co/Tsengel-mn/madlad400-3b-mongolian-ct2-int8/resolve/e6e058a4f055788c03154bd1d9af79e0de3fae62/" if args.model=="madlad" else "https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8/resolve/aa32bbdeba7880eff2096ec044cb155a340a9400/"
             hashes={"model.bin":"de0d8323dd193054e14e2126fd937411a32508e5a23b29e064d3b8cd0e5f0726","tokenizer.json":"6dfcabdc5984bd1d2eca11f40607e52d95fb629e2cf182a365ac787ffadfa35e"}
@@ -45,6 +52,15 @@ def main():
             load_s=None  # shipping worker measures load and inference together
             start=time.monotonic()
             outputs=translate_lines(model,"en","mn",[text for text,_,_ in CASES])
+        elif args.model=="nllb":
+            from transformers import NllbTokenizerFast
+            tokenizer=NllbTokenizerFast.from_pretrained(str(root),src_lang="eng_Latn",local_files_only=True)
+            translator=ctranslate2.Translator(str(root),device="cpu",compute_type="int8",intra_threads=4)
+            load_s=time.monotonic()-load_start
+            start=time.monotonic()
+            inputs=[tokenizer.convert_ids_to_tokens(tokenizer.encode(text)) for text,_,_ in CASES]
+            rows=translator.translate_batch(inputs, target_prefix=[["khk_Cyrl"] for _ in inputs],beam_size=4,max_decoding_length=256)
+            outputs=[tokenizer.decode(tokenizer.convert_tokens_to_ids(row.hypotheses[0][1:]),skip_special_tokens=True) for row in rows]
         else:
             load_s=None
             start=time.monotonic()
@@ -54,7 +70,7 @@ def main():
             output=out; ok=all(re.search(p,output,re.I) for p in checks)
             rows.append(dict(source=text,reference=reference,output=output,keyword_sanity=ok))
             print(f"{'PASS' if ok else 'REVIEW'} {text} => {output}",flush=True)
-        data=dict(model=args.model,download_seconds=download_s,load_seconds=load_s,inference_seconds=time.monotonic()-start,keyword_pass=sum(x["keyword_sanity"] for x in rows),total=len(rows),rows=rows)
+        data=dict(model=args.model,revision=revision,download_seconds=download_s,load_seconds=load_s,inference_seconds=time.monotonic()-start,keyword_pass=sum(x["keyword_sanity"] for x in rows),total=len(rows),rows=rows)
         pathlib.Path(args.out).write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding="utf-8")
         print("Summary:",data["keyword_pass"],"/",len(rows),"keyword checks only, human review required")
 if __name__=="__main__": main()
