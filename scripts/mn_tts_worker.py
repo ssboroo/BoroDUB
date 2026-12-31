@@ -48,9 +48,10 @@ def spoken_mongolian(text):
         if dot:
             words += " бүхэл " + " ".join(DIGITS[int(d)] for d in fraction)
         return ("хасах " if negative else "") + words
-    text = re.sub(r"-?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\\.[0-9]+)?", number, text)
+    text = re.sub(r"-?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?", number, text)
     text = text.replace("₮", " төгрөг").replace("%", " хувь")
     text = re.sub(r"[A-Za-z]+", lambda m: " ".join(LETTERS[c] for c in m[0].upper()), text)
+    text = text.replace("мянга төгрөг", "мянган төгрөг")
     return " ".join(text.split())
 
 def validate(request):
