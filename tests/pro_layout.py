@@ -13,8 +13,9 @@ def serve(route):
     elif rel=='url/fetches':route.fulfill(json={'fetches':[]})
     elif rel=='url/tool':route.fulfill(json={'installed':False,'updating':False})
     elif rel=='voices':route.fulfill(json={'voices':[]})
-    elif rel=='settings/launch':route.fulfill(json={'defaults':{},'saved':False})
+    elif rel=='settings/launch':route.fulfill(json={'defaults':dict(audio='dub',subs='translate',burn=False,detect_text=False,src_lang='auto',tgt_lang='mn',speaker_count=0,casting=False,casting_ref='',content_type='auto',vo_gain_db=0,tr_style='',tr_style_custom='',sub_blur=False,keep_orig=False,container='mp4',voice_src='clone',voice_slots_m=[],voice_slots_f=[]),'saved':True})
     elif rel=='engine/capabilities':route.fulfill(json={'selection':{},'components':[],'engines':[]})
+    elif route.request.method in ['POST','PATCH','PUT']:route.fulfill(json={'ok':True})
     else:route.fulfill(status=404,json={'error':'preview'})
 with sync_playwright() as p:
     b=p.chromium.launch(channel='msedge')
