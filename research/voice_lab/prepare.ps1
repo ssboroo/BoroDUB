@@ -13,7 +13,8 @@ function Checked([string]$command,[string[]]$arguments) {
  & $command @arguments
  if ($LASTEXITCODE -ne 0) { throw "$command failed with $LASTEXITCODE" }
 }
-Checked python @('-m','venv',$venv)
+$runtime=if($env:RAINYDUB_PYTHON){$env:RAINYDUB_PYTHON}else{'python'}
+Checked $runtime @('-I','-m','venv',$venv)
 $py=Join-Path $venv 'Scripts/python.exe'
 if ($Engine -eq 'kitten') {
  Checked $py @('-m','pip','install','onnxruntime==1.32.0','librosa==1.0.1','soundfile==0.14.0','huggingface_hub==0.36.0')
@@ -28,4 +29,7 @@ if ($Engine -eq 'kitten') {
  }
 }
 Checked $py @("$PSScriptRoot/prepare.py",'--engine',$Engine,'--root',$Root,'--noncommercial')
+if ($Engine -ne 'kitten') {
+ Checked $py @('-c',"import torch; assert '$Device' != 'cuda' or torch.cuda.is_available(), 'CUDA unavailable. Select CPU.'")
+}
 Write-Host "Research runtime prepared: $Root"

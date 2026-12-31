@@ -1,4 +1,5 @@
-﻿$ErrorActionPreference='Stop'
+﻿param([switch]$SelfTest)
+$ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 [Windows.Forms.Application]::EnableVisualStyles()
@@ -7,7 +8,9 @@ New-Item -ItemType Directory -Force $root | Out-Null
 $f=New-Object Windows.Forms.Form
 $f.Text='RainyDUB — судалгааны видео засварлагч'
 $f.Size=New-Object Drawing.Size(760,780)
-$f.MinimumSize=$f.Size
+$f.AutoScroll=$true
+$f.Height=[Math]::Min(780,[Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Height)
+$f.Width=[Math]::Min(760,[Windows.Forms.Screen]::PrimaryScreen.WorkingArea.Width)
 $f.StartPosition='CenterScreen'
 $f.Font=New-Object Drawing.Font('Segoe UI',10)
 $f.BackColor=[Drawing.Color]::White
@@ -15,8 +18,8 @@ function Add-Control($type,$text,$x,$y,$w,$h){
  $c=New-Object "Windows.Forms.$type"
  $c.Text=$text;$c.SetBounds($x,$y,$w,$h);$f.Controls.Add($c);return $c
 }
-$title=Add-Control Label 'RainyDUB · Монгол дуу оруулалт' 24 12 700 38
-$title.Font=New-Object Drawing.Font('Segoe UI',19,[Drawing.FontStyle]::Bold)
+$title=Add-Control Label 'RainyDUB · Монгол дуу оруулалт' 24 12 435 38
+$title.Font=New-Object Drawing.Font('Segoe UI',14,[Drawing.FontStyle]::Bold)
 $null=Add-Control Label 'Загвар сонгоно уу (анх удаа интернэтээр татна)' 24 62 700 22
 $engine=Add-Control ComboBox '' 24 90 415 32
 $engine.DropDownStyle='DropDownList'
@@ -47,9 +50,9 @@ $script:proc=$null;$script:lastWav=$null;$script:kind=''
 function Key { return @('kitten','omnivoice','oron','vits','mms')[$engine.SelectedIndex] }
 function Device { if((Key) -eq 'kitten'){return 'cpu'};return $device.Text.ToLowerInvariant() }
 function Quote([string]$s){return '"'+$s.Replace('"','\"')+'"'}
-function Start-Task($exe,[string[]]$args,$kind){
+function Start-VoiceProcess($exe,[string[]]$processArguments,$kind){
  $script:kind=$kind;$script:stdout=Join-Path $root 'stdout.log';$script:stderr=Join-Path $root 'stderr.log'
- $script:proc=Start-Process -FilePath $exe -ArgumentList ($args -join ' ') -RedirectStandardOutput $script:stdout -RedirectStandardError $script:stderr -WindowStyle Hidden -PassThru
+ $script:proc=Start-Process -FilePath $exe -ArgumentList ($processArguments -join ' ') -RedirectStandardOutput $script:stdout -RedirectStandardError $script:stderr -WindowStyle Hidden -PassThru
  $prep.Enabled=$false;$gen.Enabled=$false;$engine.Enabled=$false;$device.Enabled=$false;$status.Text='Ажиллаж байна…'
 }
 function Read-Log($path){if(!(Test-Path $path)){return ''};try{return [IO.File]::ReadAllText($path)}catch{return ''}}
@@ -60,12 +63,23 @@ $timer.Add_Tick({
  if($s.Length -gt 3000){$s=$s.Substring($s.Length-3000)}
  $log.Text=$s;$log.SelectionStart=$log.TextLength;$log.ScrollToCaret()
  if($script:proc.HasExited){
-  $code=$script:proc.ExitCode;$script:proc=$null;$prep.Enabled=$true;$gen.Enabled=$true;$engine.Enabled=$true;$device.Enabled=$true
+  $code=$script:proc.ExitCode;$script:proc=$null;$prep.Enabled=$true;$gen.Enabled=$true;$engine.Enabled=$true;$device.Enabled=($engine.SelectedIndex -ne 0)
   if($code -eq 0){$status.Text='Амжилттай.';if($script:kind -eq 'gen' -and (Test-Path $script:lastWav)){$play.Enabled=$true}}
   else{$status.Text="Алдаа ($code). Доорх бүртгэлийг шалгана уу."}
  }
 })
 $timer.Start()
+$plain=Add-Control Button 'Загваргүйгээр засварлагч нээх' 455 10 244 40
+$plain.Add_Click({
+ try{
+  if($script:editor -and !$script:editor.HasExited){throw 'Нээлттэй засварлагчаа эхлээд хаана уу.'}
+  foreach($name in @('ROOT','VOICE','DEVICE','SPEAKER','CONSENT')){[Environment]::SetEnvironmentVariable("RAINYDUB_RESEARCH_$name",$null,'Process')}
+  $script:editor=Start-Process -FilePath (Join-Path $PSScriptRoot 'RainyDUB.exe') -WorkingDirectory $PSScriptRoot -PassThru
+  $status.Text='Засварлагчийг нээж байна. Дуу үүсгэхэд загвар шаардлагатай.'
+ }catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message)|Out-Null}
+})
+$engine.Add_SelectedIndexChanged({$speaker.Clear();$device.SelectedIndex=0;$device.Enabled=($engine.SelectedIndex -ne 0)})
+$device.Enabled=$false
 $openEditor=Add-Control Button '3. RainyDUB видео засварлагч нээх' 24 670 675 42
 $openEditor.BackColor=[Drawing.Color]::FromArgb(220,235,255)
 $script:editor=$null
@@ -75,7 +89,7 @@ $prep.Add_Click({
  if(!$agree.Checked){throw 'Арилжааны бус нөхцөлийг зөвшөөрнө үү.'}
  $k=Key;$d=Device
  $env:PYTHONUTF8='1'
- Start-Task 'powershell.exe' @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Quote "$PSScriptRoot\PrepareDemo.ps1"),'-Root',(Quote $root),'-Engine',$k,'-Device',$d) 'prep'
+ Start-VoiceProcess 'powershell.exe' @('-NoProfile','-ExecutionPolicy','Bypass','-File',(Quote "$PSScriptRoot\PrepareDemo.ps1"),'-Root',(Quote $root),'-Engine',$k,'-Device',$d) 'prep'
  }catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message)|Out-Null}
 })
 $gen.Add_Click({
@@ -94,7 +108,7 @@ $gen.Add_Click({
  $env:PYTHONUTF8='1'
  $a=@((Quote (Join-Path $root 'worker.py')),'--engine',$k,'--model',(Quote (Join-Path $root $k)),'--frontend',(Quote (Join-Path $root 'kitten-frontend\code')),'--device',$d,'--input',(Quote $inp),'--output',(Quote $script:lastWav))
  if($speaker.Text.Trim()){$a+=@('--speaker',(Quote $speaker.Text.Trim()))}
- Start-Task $py $a 'gen'
+ Start-VoiceProcess $py $a 'gen'
  }catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message)|Out-Null}
 })
 $play.Add_Click({if($script:lastWav -and (Test-Path $script:lastWav)){Invoke-Item $script:lastWav}})
@@ -118,4 +132,17 @@ $openEditor.Add_Click({
  }catch{[Windows.Forms.MessageBox]::Show($_.Exception.Message)|Out-Null}
 })
 $f.Add_FormClosing({param($sender,$e) if($script:proc -and !$script:proc.HasExited){$e.Cancel=$true;[Windows.Forms.MessageBox]::Show('Ажил дуусахыг хүлээнэ үү.')|Out-Null}})
+if($SelfTest){
+ $timer.Stop()
+ $f.Show()
+ [Windows.Forms.Application]::DoEvents()
+ if(!$plain.Visible -or !$openEditor.Enabled -or (Key) -ne 'kitten'){throw 'Launcher smoke test failed'}
+ $root=Join-Path $env:TEMP 'Rainy Test зай'
+ New-Item -ItemType Directory -Force $root | Out-Null
+ Start-VoiceProcess (Join-Path $PSScriptRoot 'python312\python.exe') @('-I','-c','"import sys;print(len(sys.argv));assert len(sys.argv)==2"',(Quote $root)) 'check'
+ if(!$script:proc.WaitForExit(15000)){throw 'Launcher timed out'}
+ if((Read-Log $script:stdout).Trim() -ne '2'){throw 'Child argument check failed'}
+ $f.Close()
+ exit 0
+}
 [void]$f.ShowDialog()

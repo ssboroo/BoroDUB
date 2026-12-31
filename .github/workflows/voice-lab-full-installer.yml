@@ -1,7 +1,7 @@
 name: Full RainyDUB Voice Lab installer
 on:
   push:
-    branches: ['research/voice-lab']
+    branches: ['research/universal-repair']
     paths: ['research/full/**','RainyDUB-Full-VoiceLab.iss','.github/workflows/voice-lab-full-installer.yml']
   workflow_dispatch:
 permissions:
@@ -34,6 +34,9 @@ jobs:
           } while($true)
           gh run download $env:SOURCE_RUN -R "$env:GITHUB_REPOSITORY" -n RainyDUB-Research-Windows-x64 -D source-installer
           if($LASTEXITCODE -ne 0){throw "Artifact download failed"}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
       - name: Stage full editor and integrated model launcher
         shell: pwsh
         run: |
@@ -45,16 +48,19 @@ jobs:
           Remove-Item "$stage/unins*.exe","$stage/unins*.dat" -Force -ErrorAction SilentlyContinue
           Copy-Item research/full/*.ps1 $stage
           Copy-Item research/voice_lab "$stage/voice_lab" -Recurse
-          Copy-Item research/demo/LICENSE-DEMO.txt "$stage/RESEARCH_ONLY.txt" -Force
+          Copy-Item research/full/NOTICE.txt "$stage/RESEARCH_ONLY.txt" -Force
           foreach($file in Get-ChildItem research/full/*.ps1){
             $tokens=$null;$errors=$null
             [void][System.Management.Automation.Language.Parser]::ParseFile($file.FullName,[ref]$tokens,[ref]$errors)
             if($errors){throw ($errors | Out-String)}
           }
-          $python="$stage/python-3.12.10-amd64.exe"
-          Invoke-WebRequest 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' -OutFile $python
-          $sig=Get-AuthenticodeSignature $python
-          if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'Python Software Foundation'){throw "Python signature failed"}
+          $runtime=Join-Path $stage 'python312'
+          New-Item -Type Directory $runtime | Out-Null
+          $base=python -c "import sys;print(sys.base_prefix)"
+          Copy-Item "$base/*.exe","$base/*.dll","$base/LICENSE.txt" $runtime
+          Copy-Item "$base/DLLs","$base/Lib" $runtime -Recurse -Exclude '__pycache__','site-packages','test','tests','idlelib','tkinter'
+          & "$runtime/python.exe" -I -c "import ensurepip,ssl,venv"
+          if($LASTEXITCODE){throw 'Incomplete runtime'}
       - name: Build and smoke-test full Windows setup
         shell: pwsh
         run: |
@@ -66,9 +72,15 @@ jobs:
           $dir=Join-Path $env:RUNNER_TEMP 'RainyDUB-Full-Test'
           $p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dir""" -Wait -PassThru
           if($p.ExitCode -ne 0){throw "Setup smoke test failed"}
-          foreach($file in @('RainyDUB.exe','VoiceLab.ps1','PrepareDemo.ps1','voice_lab/worker.py','voice_lab/prepare.py','frontend/dist/index.html','tools/madlad/python.exe','python-3.12.10-amd64.exe')){
+          foreach($file in @('RainyDUB.exe','VoiceLab.ps1','PrepareDemo.ps1','voice_lab/worker.py','voice_lab/prepare.py','frontend/dist/index.html','tools/madlad/python.exe','python312/python.exe')){
             if(!(Test-Path "$dir/$file")){throw "Missing $file"}
           }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir/VoiceLab.ps1" -SelfTest
+          if($LASTEXITCODE){throw 'Launcher smoke failed'}
+          & "$dir/python312/python.exe" -I -m venv "$dir/test env"
+          if($LASTEXITCODE){throw 'venv creation failed'}
+          & "$dir/test env/Scripts/python.exe" -m pip --version
+          if($LASTEXITCODE){throw 'pip failed'}
           (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()+"  RainyDUB-Full-VoiceLab-Setup-x64.exe" | Set-Content out/Installer/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
@@ -76,8 +88,8 @@ jobs:
           path: out/Installer/*
           if-no-files-found: error
       - name: Publish separate noncommercial full editor prerelease
-        if: github.ref == 'refs/heads/research/voice-lab'
+        if: github.ref == 'refs/heads/research/universal-repair'
         shell: pwsh
         run: |
-          gh release create full-voice-lab-v4.6.9-research out/Installer/RainyDUB-Full-VoiceLab-Setup-x64.exe out/Installer/SHA256SUMS.txt --target "$env:GITHUB_SHA" --prerelease --title "RainyDUB Full Voice Lab 4.6.9 Research" --notes "Noncommercial full Rust/Tauri video editor with model selection launcher for Kitten, OmniVoice, OronTTS, Mongolian VITS and Meta MMS. Existing RainyDUB device activation applies. Model weights downloaded separately. Individual voice WAV smoke tests and Windows install passed; end-to-end dubbing quality and RTX 4060 performance not confirmed. Not the paid release."
+          gh release create full-voice-lab-v4.6.9-r1 out/Installer/RainyDUB-Full-VoiceLab-Setup-x64.exe out/Installer/SHA256SUMS.txt --target "$env:GITHUB_SHA" --prerelease --title "RainyDUB Full Voice Lab 4.6.9 R1 Research" --notes "Noncommercial full Rust/Tauri video editor with model selection launcher for Kitten, OmniVoice, OronTTS, Mongolian VITS and Meta MMS. Existing RainyDUB device activation applies. Model weights downloaded separately. Individual voice WAV smoke tests and Windows install passed; end-to-end dubbing quality and RTX 4060 performance not confirmed. Not the paid release."
           if($LASTEXITCODE -ne 0){throw "Publish failed"}
