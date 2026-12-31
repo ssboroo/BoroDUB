@@ -29,13 +29,13 @@ export async function prepareLocalDub() {
   const plan = localPlan(status, hardware.totalVramGb);
   const current = (await api.capabilities()).selection;
   const research = ["omnivoice", "omnivoice-khalkha", "kitten-mn"].includes(String(current?.tts));
+  if (!research) await api.setSelection("tts", "omnivoice-khalkha");
   for (const [key,value] of Object.entries(plan.options)) {
     if (research && key === "tts_backend") continue;
     if (current?.[key] !== value) await api.setSelection(key,value);
   }
   for (const [index, id] of plan.engines.entries()) {
-    if (research && index === 0) continue;
-    if (index === 1 && ["quality", "speed", "rainy"].includes(String(current?.mt_mode))) continue;
+    if (index === 0) continue;
     await api.selectModel(id);
   }
 }
