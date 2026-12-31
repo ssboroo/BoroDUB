@@ -59,5 +59,5 @@ $ok.Add_Click({
  $window.DialogResult='OK'
 })
 $window.Controls.AddRange([Windows.Forms.Control[]]@($grid,$info,$ok))
-if($SelfTest){$window.Add_Shown({$grid.Rows[0].Cells[1].Value='Дүр А';$grid.Rows[0].Cells[4].Value='Гайхсан';$ok.PerformClick()})}
+if($SelfTest){$window.Show();[Windows.Forms.Application]::DoEvents();$grid.Rows[0].Cells[1].Value='Дүр А';$grid.Rows[0].Cells[4].Value='Гайхсан';$ok.PerformClick();if($window.DialogResult -ne 'OK'){throw 'Edit failed'};$window.Close();exit 0}
 if($window.ShowDialog() -ne 'OK'){exit 2}

@@ -16,6 +16,14 @@ jobs:
       SOURCE_RUN: '52839936212'
     steps:
       - uses: actions/checkout@v4
+      - name: Verify character direction table before building
+        shell: powershell
+        timeout-minutes: 2
+        run: |
+          '[{"role":"1","source":"hello","text":"hello","emotion":"auto","strength":2,"start":0,"match":0}]' | Set-Content -Encoding utf8 test.json
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File research/full/Cast.ps1 -Table "$pwd/test.json" -SelfTest
+          if($LASTEXITCODE){throw "Review failed"}
+          Get-Content test.json -Encoding utf8
       - name: Wait for previously compiled five-engine Rust/Tauri research installer
         shell: pwsh
         run: |
@@ -113,6 +121,14 @@ jobs:
           $report=Get-ChildItem "$work/data/jobs" -Recurse -Filter performance.json | Select-Object -First 1
           $lines=Get-Content $report.FullName -Raw | ConvertFrom-Json
           if(@($lines.source_hash | Sort-Object -Unique).Count -lt 2){throw 'Only one voice sample processed'}
+          Get-Content $report.FullName
+      - name: Test character table on generated dialogue
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $dir=Join-Path $env:RUNNER_TEMP 'RainyDUB-Full-Test'
+          $work=Join-Path $env:RUNNER_TEMP 'Видео test'
+          $report=Get-ChildItem "$work/data/jobs" -Recurse -Filter performance.json | Select-Object -First 1
           $cast=Join-Path $report.DirectoryName 'cast.json'
           Copy-Item $cast "$work/table.json"
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir/Cast.ps1" -Table "$work/table.json" -SelfTest
