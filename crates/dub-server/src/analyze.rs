@@ -461,7 +461,7 @@ const LANGUAGE_CHECK_WORDS_PER_SECOND: f64 = 0.3;
 fn unrecognised_language(speech_seconds: f64, words: usize) -> bool {
     speech_seconds >= LANGUAGE_CHECK_SPEECH && (words as f64) < speech_seconds * LANGUAGE_CHECK_WORDS_PER_SECOND
 }
-const TRANSLATE_VER: &str = "gemma-ctx-v4-json-glossary";
+const TRANSLATE_VER: &str = "argos-v2-source-language-cache";
 const OCR_VER: &str = "ppocr-onnx-v2";
 const CAST_VER: &str = "casting-v1";
 
@@ -516,6 +516,8 @@ struct TranscriptOut {
 /// Всё, что меняет стадия перевода/vision: tgt по id сегмента + ctx-словарь + стиль/позиция субтитров.
 #[derive(serde::Serialize, serde::Deserialize)]
 struct TranslatedOut {
+    #[serde(default)]
+    source_lang: Option<String>,
     tgt: std::collections::BTreeMap<String, String>,
     raw_ctx: serde_json::Map<String, Value>,
     sub_style: Option<dub_core::SubStyle>,
@@ -527,6 +529,7 @@ struct TranslatedOut {
 impl TranslatedOut {
     fn of(p: &Project) -> Self {
         TranslatedOut {
+            source_lang: p.meta.extra.get("src_lang").and_then(|v| v.as_str()).map(str::to_owned),
             tgt: p.segments.iter().map(|s| (s.id.clone(), s.tgt_text.clone())).collect(),
             raw_ctx: p.raw_ctx.clone(),
             sub_style: p.captions.sub_style.clone(),
@@ -537,6 +540,7 @@ impl TranslatedOut {
     }
 
     fn apply(self, p: &mut Project) {
+        if let Some(source) = self.source_lang { p.meta.extra.insert("src_lang".into(), Value::String(source)); }
         for s in &mut p.segments {
             if let Some(t) = self.tgt.get(&s.id) {
                 s.tgt_text = t.clone();
