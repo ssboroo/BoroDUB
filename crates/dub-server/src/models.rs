@@ -882,12 +882,6 @@ pub fn resolve_tts(mroot: &Path, sel: &Value) -> (PathBuf, String) {
             .to_string();
         return (d, q);
     }
-    // Nano/Auto keeps a compact Higgs voice instead of the legacy Q8 model.
-    // Do not delete existing weights; quality mode can still use a manually selected quant.
-    if matches!(mt_mode(sel), "auto" | "rainy" | "madlad")
-        && pick(sel, "tts").is_none_or(|q| matches!(q, "q8_0" | "q6_k" | "q4_k_m" | DRAMA_TTS)) {
-        return (mroot.join("higgs-q4_k_m"), "q4_k_m".to_string());
-    }
     if pick(sel, "tts") == Some(DRAMA_TTS) {
         return (mroot.join(DRAMA_TTS), DRAMA_TTS.to_string());
     }
@@ -904,10 +898,9 @@ pub fn resolve_tts(mroot: &Path, sel: &Value) -> (PathBuf, String) {
         mroot.join(format!("higgs-{q}")).join(format!("{q}.gguf")).is_file()
     };
     let ret = |q: &str| (mroot.join(format!("higgs-{q}")), q.to_string());
-    if let Some(q) = pick(sel, "tts") {
-        if has(q) {
-            return ret(q);
-        }
+    if let Some(q) = pick(sel, "tts").filter(|q| matches!(*q, "q4_k_m" | "q6_k" | "q8_0")) {
+        // Keep the requested engine even before its weights are installed.
+        return ret(q);
     }
     for q in ["q4_k_m", "q6_k", "q8_0"] {
         if has(q) {
@@ -1250,7 +1243,9 @@ mod compact_mt_tests {
         let root = std::path::Path::new("models");
         assert_eq!(preferred_mt_component(root, &serde_json::json!({})), "madlad-mn");
         assert_eq!(resolve_mt(root, &serde_json::json!({})).0, madlad_model_dir(root).join("model.bin"));
-        assert_eq!(resolve_tts(root, &serde_json::json!({"tts":"q8_0"})).1, "q4_k_m");
+        assert_eq!(resolve_tts(root, &serde_json::json!({"tts":"q8_0"})).1, "q8_0");
+        assert_eq!(resolve_tts(root, &serde_json::json!({"mt_mode":"madlad","tts":"q6_k"})).1, "q6_k");
+        assert_eq!(resolve_tts(root, &serde_json::json!({"mt_mode":"auto","tts":DRAMA_TTS})).1, DRAMA_TTS);
         assert!(!is_selection_value("mt_mode", "bogus"));
     }
 
