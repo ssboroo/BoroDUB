@@ -20,7 +20,7 @@ export const ALLOW: Allow = {
  * spelled the same in the language. "*" applies to every language.
  */
 export const SAME_AS_EN: Record<"*" | "ru" | "zh" | "es" | "pt" | "fr", string[]> = {
-  "*": ["app.name", "voices.seconds", "ttsVariant.audio8", "bilingual.pct", "keepOrig.mp4", "keepOrig.mkv", "casting.gender.unknown", "asrVariant.int8", "asrVariant.fp32", "asrVariant.ultra", "asrVariant.ultraInt8", "ttsVariant.drama3", "ttsVariant.qwen", "ttsVariant.qwenQ8", "ttsVariant.supertonic", "jobs.atStage", "downloads.speed", "providers.localGemma", "providers.serverUrlPlaceholder", "url.qHeight", "url.tool.version", "journal.line", "journal.quoted"],
+  "*": ["app.name", "voices.seconds", "ttsVariant.audio8", "ttsVariant.omniVoice", "ttsVariant.omniKhalkha", "ttsVariant.kittenTeacher", "bilingual.pct", "keepOrig.mp4", "keepOrig.mkv", "casting.gender.unknown", "asrVariant.int8", "asrVariant.fp32", "asrVariant.ultra", "asrVariant.ultraInt8", "ttsVariant.drama3", "ttsVariant.qwen", "ttsVariant.qwenQ8", "ttsVariant.supertonic", "jobs.atStage", "downloads.speed", "providers.localGemma", "providers.serverUrlPlaceholder", "url.qHeight", "url.tool.version", "journal.line", "journal.quoted"],
   ru: [],
   zh: ["units.gb", "units.mb", "units.kb", "units.b"],
   es: [
