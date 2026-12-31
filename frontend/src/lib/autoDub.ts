@@ -7,12 +7,11 @@ export function localPlan(status: Pick<SetupStatus, "components" | "gpu">, vram:
   const asr = light && installed.has("audiocpp-cpu") ? "cpu" : device;
   const choose = (list: string[]) => list.find(id => installed.has(id)) ?? list[0];
   const voices = ["higgs-q4_k_m","higgs-q6_k","higgs"];
-  const translation = ["gemma","gemma-q5_0","gemma-q6_k","gemma-q8_0"];
   const ranked = (models: string[], level: number) => [
     ...models.slice(0,level+1).reverse(), ...models.slice(level+1)
   ];
   const voice = choose(ranked(voices, light ? 0 : vram < 15 ? 1 : 2));
-  const mt = choose(light ? ["gemma-e2b", ...translation] : [...ranked(translation, vram < 15 ? 1 : vram < 22 ? 2 : 3), "gemma-e2b"]);
+  const mt = "argos-mn";
   const recognition = choose(["crisperwhisper-turbo","parakeet","parakeet-ultra"]);
   return {
     engines: [voice,mt,recognition],
@@ -36,6 +35,7 @@ export async function prepareLocalDub() {
   }
   for (const [index, id] of plan.engines.entries()) {
     if (research && index === 0) continue;
+    if (index === 1 && ["quality", "speed", "rainy"].includes(String(current?.mt_mode))) continue;
     await api.selectModel(id);
   }
 }
