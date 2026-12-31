@@ -298,6 +298,7 @@ elif stage=='voice' and multi:
     items=read(work/"directed.json")
     import torch
     torch.set_num_threads(3)
+    class SilentVoice(ValueError): pass
     def speak(text,voice):
         sr=int(synth.output_sample_rate)
         chunks=[]
@@ -315,15 +316,14 @@ elif stage=='voice' and multi:
                     break
                 print('Дууг дахин үүсгэж байна',voice,trial+1,flush=True)
             else:
-                raise ValueError(f'{i+1} дэх мөрийн {voice} дугаартай хоолой дуугарсангүй. Өөр хоолой сонгоно уу.')
+                raise SilentVoice(f'{voice} дугаартай хоолой дуугарсангүй. Өөр хоолой сонгоно уу.')
         if not chunks:raise ValueError(f'{i+1} дэх мөрөнд яриа алга.')
         return np.concatenate(chunks),sr
-    report=[]
-    for i,(a,b,text) in enumerate(rows):
+    report=[None]*len(rows)
+    def render(i,voice):
+        a,b,_=rows[i]
         it=items[i]
         text=it['text']
-        ra,rb,_=rows[it['anchor']]
-        voice=int(it['voice'])
         raw=originals[i][2]
         style=it['emotion'] if it['emotion']!='auto' else mode
         if style=='auto':
@@ -338,10 +338,10 @@ elif stage=='voice' and multi:
         part=work/f'{i}.wav'
         digest=str(voice)
         cue=dict(line=i+1,role=it['role'],speaker=voice,style=style,strength=it['strength'],source_hash=digest)
-        report.append(cue)
+        report[i]=cue
         sig=hashlib.sha256(json.dumps([cue,text,pace,gain]).encode()).hexdigest()
         tag=work/f'{i}.sig'
-        if part.exists() and tag.exists() and tag.read_text()==sig:continue
+        if part.exists() and tag.exists() and tag.read_text()==sig:return
         audio,sr=speak(text,voice)
         if not audio.size or not np.isfinite(audio).all() or np.max(np.abs(audio))<.001:raise ValueError('Empty speech')
         audio=audio.reshape(-1)
@@ -364,6 +364,24 @@ elif stage=='voice' and multi:
         (work/'tmp.wav').replace(part)
         tag.write_text(sig)
         print(i+1,it['role'],style,flush=True)
+    groups={}
+    for index,item in enumerate(items):
+        groups.setdefault(int(item['voice']),[]).append(index)
+    reserved=set(groups)
+    for selected,ids in groups.items():
+        candidates=[selected]+[n for n in range(len(names)) if n not in reserved][:10]
+        for voice in candidates:
+            try:
+                for index in ids:render(index,voice)
+            except SilentVoice as error:
+                print(str(error),flush=True)
+                reserved.add(voice)
+                if voice==candidates[-1]:raise
+                continue
+            if voice!=selected:
+                print(f'Хоолой {selected} дуугарсангүй. Бүх мөрийг {voice} дугаартай хоолойгоор дахин үүсгэлээ.',flush=True)
+            reserved.add(voice)
+            break
     save(work/'performance.json',report)
 elif stage=='mux':
     import imageio_ffmpeg
