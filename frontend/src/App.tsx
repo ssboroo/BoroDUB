@@ -1787,6 +1787,7 @@ function AnalyzeProgress() {
         <div className="text-center text-lg font-semibold">{audioOnly ? t("analyze.titleAudio") : t("analyze.title")}</div>
         {dl && <div className="mt-1 text-center text-[12px] text-[var(--color-muted)]">{t("analyze.firstRunNote")}</div>}
         <div className="mt-6 grid gap-6 md:grid-cols-2">
+        <div className="min-w-0">
         <div className="space-y-2.5">
           {STEPS.map((stp, i) => {
             const done = cur > i, active = cur === i;
