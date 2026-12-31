@@ -2469,6 +2469,7 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
     let mroot = repo_root.join("models");
     let cloud_llm = !crate::models::local_gemma_needed(&mroot);
     let cloud_tts = crate::models::cloud_tts_on(&mroot);
+    let research_tts = crate::mn_voice::is_engine(&crate::models::resolve_tts(&mroot, &crate::models::load_selection(&mroot)).1);
     let cloud_asr = crate::models::openrouter_asr_on(&mroot);
     for c in comps.iter_mut() {
         if c.requirement != Requirement::Required {
@@ -2477,7 +2478,7 @@ pub fn setup_status(repo_root: &Path) -> SetupStatus {
         let is_gemma = c.id.starts_with("gemma") || ["rainy-llm", "madlad-mn", "madlad-runtime", "llama"].contains(&c.id.as_str());
         let is_higgs = c.id.starts_with("higgs");
         let is_asr = c.id.starts_with("parakeet") || c.id.starts_with("crisperwhisper") || c.id == "langid" || c.id.starts_with("transcribe-engine");
-        if (cloud_llm && is_gemma) || (cloud_tts && is_higgs) || (cloud_asr && is_asr) {
+        if (cloud_llm && is_gemma) || ((cloud_tts || research_tts) && is_higgs) || (cloud_asr && is_asr) {
             c.requirement = Requirement::Optional;
         }
     }
