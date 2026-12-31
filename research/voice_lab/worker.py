@@ -152,5 +152,28 @@ def main():
         raise RuntimeError("Empty, silent or invalid audio")
     sf.write(str(a.output),audio,sr,subtype="PCM_16")
     print(json.dumps({"engine":a.engine,"load_s":loaded-start,"inference_s":time.perf_counter()-loaded,"audio_s":len(audio)/sr,"sample_rate":sr}))
+def run_with_recovery():
+    import subprocess
+    args=sys.argv[1:]
+    if '--device' not in args or os.environ.get('RAINYDUB_VOICE_CHILD')=='1':
+        return main()
+    pos=args.index('--device')+1
+    if args[pos:pos+1]!=['cuda']:
+        return main()
+    env=dict(os.environ,RAINYDUB_VOICE_CHILD='1',PYTHONUTF8='1')
+    attempt=subprocess.run([sys.executable,str(Path(__file__).resolve()),*args],env=env,stderr=subprocess.PIPE)
+    if not attempt.returncode:
+        return
+    error=attempt.stderr.decode('utf-8','replace')
+    if not any(s in error.lower() for s in ('out of memory','cuda not available','cuda is not available','cuda error: memory allocation','cublas_status_alloc_failed','torch not compiled with cuda enabled','found no nvidia driver')):
+        sys.stderr.write(error)
+        raise SystemExit(attempt.returncode)
+    print('CUDA failed. Retrying on CPU.',file=sys.stderr)
+    args[pos]='cpu'
+    os.environ['OMP_NUM_THREADS']='2'
+    os.environ['MKL_NUM_THREADS']='2'
+    sys.argv[1:]=args
+    return main()
+
 if __name__=="__main__":
-    main()
+    run_with_recovery()

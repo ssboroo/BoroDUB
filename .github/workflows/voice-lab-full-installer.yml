@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   actions: read
-  contents: write
+  contents: read
 jobs:
   package-full:
     runs-on: windows-latest
@@ -92,12 +92,6 @@ jobs:
           (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant()+"  RainyDUB-Full-VoiceLab-Setup-x64.exe" | Set-Content out/Installer/SHA256SUMS.txt -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-Full-VoiceLab-Windows-x64
+          name: RainyDUB-Full-VoiceLab-R2-Windows-x64
           path: out/Installer/*
           if-no-files-found: error
-      - name: Publish separate noncommercial full editor prerelease
-        if: github.ref == 'refs/heads/research/universal-repair'
-        shell: pwsh
-        run: |
-          gh release create full-voice-lab-v4.6.9-r2 out/Installer/RainyDUB-Full-VoiceLab-Setup-x64.exe out/Installer/SHA256SUMS.txt --target "$env:GITHUB_SHA" --prerelease --title "RainyDUB Full Voice Lab 4.6.9 R2 Research" --notes "Noncommercial full Rust/Tauri video editor with model selection launcher for Kitten, OmniVoice, OronTTS, Mongolian VITS and Meta MMS. Existing RainyDUB device activation applies. Model weights downloaded separately. Individual voice WAV smoke tests and Windows install passed; end-to-end dubbing quality and RTX 4060 performance not confirmed. Not the paid release."
-          if($LASTEXITCODE -ne 0){throw "Publish failed"}

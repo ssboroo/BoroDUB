@@ -96,7 +96,8 @@ $gen.Add_Click({
  try{
  if(!$agree.Checked){throw 'Арилжааны бус нөхцөлийг зөвшөөрнө үү.'}
  $k=Key;$d=Device
- if(!(Test-Path (Join-Path $root "$k-$d.ready"))){throw 'Эхлээд загвараа бэлдэнэ үү.'}
+ Copy-Item "$PSScriptRoot\voice_lab\worker.py" (Join-Path $root "worker.py") -Force
+  if(!(Test-Path (Join-Path $root "$k-$d.ready"))){throw 'Эхлээд загвараа бэлдэнэ үү.'}
  if([string]::IsNullOrWhiteSpace($body.Text)){throw 'Бичвэрээ оруулна уу.'}
  if($k -in @('kitten','omnivoice') -and !(Test-Path $ref.Text -PathType Leaf)){throw 'Жишээ WAV файлаa сонгоно уу.'}
  if($k -eq 'omnivoice' -and [string]::IsNullOrWhiteSpace($rt.Text)){throw 'Жишээ ярианы бичвэрээ оруулна уу.'}
@@ -119,6 +120,7 @@ $openEditor.Add_Click({
   if($script:proc -and !$script:proc.HasExited){throw 'Загвар бэлдэх ажил дуусахыг хүлээнэ үү.'}
   if($script:editor -and !$script:editor.HasExited){throw 'Өмнөх RainyDUB цонхыг хаагаад дахин нээнэ үү.'}
   $k=Key;$d=Device
+  Copy-Item "$PSScriptRoot\voice_lab\worker.py" (Join-Path $root "worker.py") -Force
   if(!(Test-Path (Join-Path $root "$k-$d.ready"))){throw 'Эхлээд загвараа бэлдэнэ үү.'}
   $exe=Join-Path $PSScriptRoot 'RainyDUB.exe'
   if(!(Test-Path $exe)){throw 'Видео засварлагчийн файл байхгүй байна.'}
