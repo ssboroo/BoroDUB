@@ -34,7 +34,8 @@ pub fn rules(models_root: &Path, max_stretch: f64) -> FitRules {
 
 /// «Сокращать перевод, если фраза не влезла» (включено по умолчанию).
 pub fn auto_shorten_on(models_root: &Path) -> bool {
-    flag(&crate::models::load_selection(models_root), "auto_shorten", true)
+    let sel = crate::models::load_selection(models_root);
+    !crate::models::madlad_selected(&sel) && flag(&sel, "auto_shorten", true)
 }
 
 /// Реплика озвучивается: не скрыта, не оставлена оригиналом, текст есть.
