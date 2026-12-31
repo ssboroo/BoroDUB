@@ -768,7 +768,7 @@ function TopBar() {
     <header className="flex items-center gap-2 px-4 min-h-14 py-1 flex-wrap border-b border-[var(--color-border)] bg-[var(--color-surface)]">
       <div className="flex items-center gap-3 shrink-0">
         <span className="flex items-center gap-2 font-bold tracking-tight">
-          <img src="/rainydub.svg" alt="" width={36} height={36} className="rounded-[7px] bg-white shadow-sm ring-1 ring-[var(--color-border)] shrink-0" />
+          <img src="/rainydub.svg" alt="" width={36} height={36} className="rounded-[9px] bg-white shadow-sm ring-1 ring-[var(--color-border)] shrink-0" />
           {t("app.name")} <span className="text-[11px] font-semibold text-[var(--color-accent)]">Pro</span>
           <span className="font-normal text-[11px] text-[var(--color-muted)] tracking-normal" title={t("app.name") + " v" + __APP_VERSION__}>v{__APP_VERSION__}</span>
         </span>
@@ -1258,7 +1258,7 @@ function DropZone() {
           <div className="mono text-[11px] tracking-[0.2em] text-[var(--color-muted)] flex items-center gap-2">
             <span className="w-1.5 h-1.5 rounded-full bg-[var(--color-accent)] shadow-[0_0_8px_var(--color-accent)]" />{t("hero.eyebrow")}
           </div>
-          <h1 className="mt-5 text-3xl lg:text-[36px] leading-[1.06] font-extrabold tracking-tight max-w-xl">{t("hero.headline")}</h1>
+          <h1 className="mt-5 text-3xl lg:text-[34px] leading-[1.17] font-extrabold tracking-tight max-w-xl">{t("hero.headline")}</h1>
           <p className="mt-4 text-[15px] leading-relaxed text-[var(--color-muted)] max-w-lg">{t("hero.sub")}</p>
           {s.progress.stage === "error" && (   // analyze failed -> stage flips back to "empty"; show WHY here instead of silently returning to the drop screen
             <div className="mt-4 max-w-lg rounded-lg border border-[var(--color-warn)]/40 bg-[color-mix(in_oklab,var(--color-warn)_10%,transparent)] px-3 py-2 text-[13px] text-[var(--color-warn)]">
@@ -1311,13 +1311,13 @@ function DropZone() {
 
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.18 }} className="order-1 lg:order-2">
           <div role="group" aria-label={t("drop.processingMode")} className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-4">
-            <button type="button" onClick={() => chooseAutoMode(true)} disabled={!canAuto} aria-pressed={quickMode}
+            <button type="button" onClick={() => chooseAutoMode(true)} disabled={!canAuto || !proStatus.done} aria-pressed={quickMode}
               title={!canAuto ? t("drop.autoOnlyVideo") : undefined}
               className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-colors disabled:opacity-40 ${quickMode ? "border-[var(--color-accent)] bg-[color-mix(in_oklab,var(--color-accent)_10%,var(--color-surface))]" : "border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-accent)]"}`}>
               <span className="flex items-center gap-2 text-[13px] font-semibold"><AudioLines size={17} className="shrink-0 text-[var(--color-accent)]" />{t("drop.auto")}</span>
               <span className="text-[11px] leading-snug text-[var(--color-muted)]">{t("drop.autoHint")}</span>
             </button>
-            <button type="button" onClick={() => chooseAutoMode(false)} aria-pressed={!quickMode}
+            <button type="button" onClick={() => chooseAutoMode(false)} disabled={!proStatus.done} aria-pressed={!quickMode}
               className={`flex flex-col items-start gap-1.5 rounded-xl border p-3 text-left transition-colors ${!quickMode ? "border-[var(--color-accent)] bg-[color-mix(in_oklab,var(--color-accent)_10%,var(--color-surface))]" : "border-[var(--color-border)] bg-[var(--color-surface)] hover:border-[var(--color-accent)]"}`}>
               <span className="flex items-center gap-2 text-[13px] font-semibold"><Sliders size={17} className="shrink-0 text-[var(--color-accent)]" />{t("drop.customMode")}</span>
               <span className="text-[11px] leading-snug text-[var(--color-muted)]">{t("drop.customHint")}</span>
@@ -5076,10 +5076,9 @@ export default function App() {
     const unreachable = (e: unknown) => e instanceof TypeError;
     const pid = new URLSearchParams(location.search).get("pid");
     if (pid) { api.getProject(pid).then((p) => { setPid(pid); setProject(p); setStage("editor"); }).catch((e: unknown) => setStage(unreachable(e) ? "offline" : "empty")); return; }
-    // a release that changed what the studio downloads shows its update screen once, before the setup screen
-    Promise.all([api.setupStatus(), api.setupUpdate()])
-      .then(([s, u]) => setStage(u.show ? "update" : s.ready ? "empty" : "setup"))
-      .catch((e: unknown) => setStage(unreachable(e) ? "offline" : "empty"));   // older server without /setup -> fall through to hero
+    // Pro installs its CPU models on demand. Manual-editor models remain available in Settings.
+    api.setupStatus().then(() => setStage("empty"))
+      .catch((e: unknown) => setStage(unreachable(e) ? "offline" : "empty"));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // the hub's sections: a dub is made from the start screen to the editor, a transcript is a tool, the open window names its own
   const overlay = useStore((s) => s.overlay);

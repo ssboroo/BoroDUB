@@ -116,3 +116,10 @@ body::after {
 #root select { font-size: 13px; min-height: 32px; max-width: 100%; line-height: 1.4; padding-block: 5px; }
 #root option, #root optgroup { font-size: 13px; }
 #root select:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* Leave timecodes and editing handles compact. */
+#root header button { min-height: 34px; }
+#root header button:focus-visible, #root [role="button"]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+#root fieldset input[type=checkbox] { width: 16px; height: 16px; vertical-align: middle; accent-color:var(--color-accent); }
+#root fieldset label { line-height: 1.5; }
+#root [role=status] { overflow-wrap:anywhere; user-select:text; }

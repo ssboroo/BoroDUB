@@ -2,7 +2,7 @@ name: Pro layout
 on:
   push:
     branches: [release/commercial-5]
-    paths: ['commercial/ui/**','.github/workflows/pro-layout.yml','tests/pro_layout.py']
+    paths: ['frontend/**','.github/workflows/pro-layout.yml','tests/pro_layout.py']
 permissions:
   contents: read
 jobs:
@@ -13,9 +13,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
       - run: python -m pip install playwright
       - run: python -X utf8 tests/pro_layout.py
       - uses: actions/upload-artifact@v4
         with:
           name: RainyDUB-Pro-layout
-          path: screen.png
+          path: screen*.png
