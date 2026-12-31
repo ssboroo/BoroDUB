@@ -150,6 +150,7 @@ pub fn stage(
                 .map_err(|e| e.localize())?
         } else { args.src_lang.clone() };
         if source.eq_ignore_ascii_case(&proj.tgt_lang) {
+            proj.meta.extra.insert("src_lang".into(), serde_json::Value::String(source.clone()));
             copy_src_to_tgt(proj);
             emit(progress, "translate", &t!("translate-same-language"));
             return Ok(());
