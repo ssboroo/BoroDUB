@@ -4,8 +4,8 @@ param(
     [string]$Python='python'
 )
 $ErrorActionPreference = 'Stop'
-function Run([string]$Exe, [string[]]$Args) {
-    & $Exe @Args
+function Run([string]$Exe, [string[]]$Arguments) {
+    & $Exe @Arguments | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "$Exe failed: $LASTEXITCODE" }
 }
 $tools = $PSScriptRoot
