@@ -117,6 +117,8 @@ jobs:
           if($LASTEXITCODE){throw 'Video test failed'}
           if(!(Test-Path "$work/output.mp4") -or !(Test-Path "$work/output.srt")){throw 'Missing output'}
           Get-Content "$work/output.srt"
+          & "$work/data/runtime3/Scripts/python.exe" -I -X utf8 -c "import sys,runpy,pathlib; fn=runpy.run_path(sys.argv[1])['translate_lines']; out=fn(pathlib.Path(sys.argv[2]),'en','mn',['The train leaves at nine tomorrow morning.'],cinema=True);print(out);assert out[0]" "$dir/tools/madlad/madlad_worker.py" "$work/data/base-mt"
+          if($LASTEXITCODE){throw 'Translation quality pass failed'}
           New-Item -Type Directory evidence | Out-Null
           $report=Get-ChildItem "$work/data/jobs" -Recurse -Filter performance.json | Select-Object -First 1
           $lines=Get-Content $report.FullName -Raw | ConvertFrom-Json
@@ -140,10 +142,10 @@ jobs:
           Copy-Item "$work/input.mp4","$work/output.mp4","$work/output.srt" evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-R5-video-proof
+          name: RainyDUB-R6-video-proof
           path: evidence/*
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-Full-VoiceLab-R5-Windows-x64
+          name: RainyDUB-Full-VoiceLab-R6-Windows-x64
           path: out/Installer/*
           if-no-files-found: error

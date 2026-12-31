@@ -36,6 +36,87 @@ def weights(repo,rev,folder,patterns,digests):
                     raise ValueError('Checksum failed: '+f)
         (path/'verified').write_text(rev)
     return path
+
+def import_srt(path):
+    raw=path.read_text(encoding='utf-8-sig').strip()
+    rows=[]
+    for n,block in enumerate(re.split(r'\n[ \t]*\n+',raw),1):
+        lines=block.splitlines()
+        if lines and lines[0].strip().isdigit():lines.pop(0)
+        def seconds(t):
+            h,m,s,ms=map(int,re.split('[:,.]',t))
+            if m>=60 or s>=60 or ms>=1000:raise ValueError(t)
+            return h*3600+m*60+s+ms/1000
+        try:
+            a,b=map(seconds,lines[0].split('-->'))
+            t=re.sub(r'<[^>]+>|\{\\[^}]*\}','', ' '.join(lines[1:])).strip()
+            if not t or a<0 or b<=a or (rows and rows[-1][0]>=a):raise ValueError()
+        except (IndexError,ValueError):
+            raise ValueError(f'{path.name} — {n} дэх хадмалын хугацаа, бичвэрийг шалгана уу.')
+        if rows:rows[-1][1]=min(rows[-1][1],a)
+        rows.append([a,b,t])
+    return rows
+
+def phrase(t):
+    key=re.sub(r'[^\w\s]', '', t.casefold())
+    key=' '.join(key.split())
+    key=re.sub(r'^i (?:am|m) ', 'im ',key)
+    key=re.sub(r'\b(?:so|very|really) (happy|glad|sorry)\b',r'\1',key)
+    return {
+        'hello':'Сайн байна уу?', 'hi':'Сайн уу?', 'how are you':'Сонин сайхан юу байна?',
+        'how are you today':'Өнөөдөр бие тань сайн уу?', 'hello how are you today':'Сайн байна уу? Сонин юу байна?',
+        'im happy to see you':'Тантай уулзсандаа баяртай байна.',
+        'im glad to see you':'Тантай уулзсандаа баяртай байна.',
+        'nice to meet you':'Танилцсандаа баяртай байна.',
+        'nice to see you':'Уулзсандаа баяртай байна.',
+        'im sorry i kept you waiting':'Хүлээлгэсэнд уучлаарай.',
+        'sorry to keep you waiting':'Хүлээлгэсэнд уучлаарай.',
+        'im sorry':'Уучлаарай.', 'thank you':'Баярлалаа.', 'thank you very much':'Маш их баярлалаа.',
+        'youre welcome':'Зүгээр дээ.', 'never mind':'За, яах вэ.', 'are you okay':'Зүгээр үү?',
+        'are you all right':'Зүгээр үү?', 'im fine':'Би зүгээр ээ.', 'its okay':'Зүгээр дээ.',
+        'i dont know':'Мэдэхгүй ээ.', 'i dont understand':'Би ойлгохгүй байна.',
+        'i have no idea':'Огт мэдэхгүй.', 'what do you mean':'Юу гэсэн үг вэ?',
+        'what are you doing':'Юу хийж байгаа юм бэ?', 'whats going on':'Юу болоод байна аа?',
+        'what happened':'Юу болсон бэ?', 'are you kidding me':'Тоглоод байгаа юм уу?',
+        'youve got to be kidding me':'Арай тоглож байгаа юм биш биз дээ?',
+        'i cant believe it':'Итгэж чадахгүй нь.', 'i miss you':'Чамайг санаж байна.',
+        'i love you':'Би чамд хайртай.', 'dont worry':'Санаа бүү зов.',
+        'leave me alone':'Намайг тайван орхи.', 'get out of here':'Эндээс яв!',
+        'lets go':'Явцгаая!', 'watch out':'Болгоомжил!', 'hurry up':'Хурдлаарай!',
+        'wait a minute':'Түр хүлээгээрэй.', 'please open the door':'Хаалгаа нээгээч.',
+        'i need a glass of water':'Надад аяга ус хэрэгтэй байна.',
+        'see you later':'Дараа уулзъя.', 'good night':'Сайхан амраарай.'
+    }.get(key)
+
+def dialogue(lines,translate):
+    # Preserve cue boundaries. Only split a compound cue if every sentence is covered.
+    result=[]
+    pending=[]
+    for i,t in enumerate(lines):
+        parts=[phrase(x) for x in re.split(r'(?<=[.!?])\s+',t.strip())]
+        value=phrase(t) or (' '.join(parts) if all(parts) else None)
+        if not value:pending.append(i)
+        result.append(value)
+    if pending:
+        for i,x in zip(pending,translate([lines[i] for i in pending]),strict=True):
+            result[i]=x.strip()
+    return result
+
+def captions(rows):
+    import textwrap
+    cues=[]
+    for a,b,t in rows:
+        lines=textwrap.wrap(' '.join(t.split()),width=39,break_long_words=False,break_on_hyphens=False)
+        groups=['\n'.join(lines[j:j+2]) for j in range(0,len(lines),2)]
+        total=sum(map(len,groups))
+        pos=a
+        for j,g in enumerate(groups):
+            stop=b if j==len(groups)-1 else pos+(b-a)*len(g)/total
+            cues.append(f'{len(cues)+1}\n{stamp(pos)} --> {stamp(stop)}\n{g}\n\n')
+            pos=stop
+    return ''.join(cues)
+
+side=next((src.with_suffix(ext) for ext in ('.mn.srt','.en.srt') if src.with_suffix(ext).is_file()),None)
 if stage=='start':
     print('1/5  CPU горимыг бэлдэж байна',flush=True)
     if not (root/'runtime3/ready3').exists() or not py.exists():
@@ -55,7 +136,7 @@ if stage=='start':
         (root/'runtime3/casting-v1').touch()
     if src==dest or dest.exists() or dest.with_suffix('.srt').exists():
         raise FileExistsError('Шинэ файлын нэр сонгоно уу.')
-    key=hashlib.sha256(str(("r5",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
+    key=hashlib.sha256(str(("r6",str(side),hashlib.sha256(side.read_bytes()).hexdigest() if side else "",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
     work=root/'jobs'/key
     work.mkdir(parents=True,exist_ok=True)
     os.environ['RD_WORK']=str(work)
@@ -71,9 +152,12 @@ if stage=='sample':
 work=Path(os.environ['RD_WORK'])
 transcript=work/'source.json'
 translated=work/'mn.json'
-if stage=='asr' and not transcript.exists():
+if stage=='asr' and side:
+    print('Бэлэн хадмал ашиглаж байна',side,flush=True)
+    save(transcript,import_srt(side))
+elif stage=='asr' and not transcript.exists():
     from faster_whisper import WhisperModel
-    asr='base.en' if multi else 'tiny.en'
+    asr='small.en' if multi else 'tiny.en'
     model=WhisperModel(asr,device='cpu',compute_type='int8',cpu_threads=3,download_root=str(root/'asr'),local_files_only=(root/(asr+'.ok')).exists())
     import numpy as np, imageio_ffmpeg
     rows=[]
@@ -100,7 +184,7 @@ if stage=='asr' and not transcript.exists():
             for start,end in windows():
                 block=np.array(audio[start:end])
                 if len(block)<1600 or np.max(np.abs(block))<.005:continue
-                segs,_=model.transcribe(block,language='en',beam_size=3,condition_on_previous_text=False,vad_filter=not multi,word_timestamps=multi)
+                segs,_=model.transcribe(block,language='en',beam_size=5,condition_on_previous_text=False,vad_filter=not multi,word_timestamps=multi)
                 for s in segs:
                     if not s.text.strip() or s.end<=s.start:continue
                     if not multi or not s.words:
@@ -118,12 +202,14 @@ if stage=='asr' and not transcript.exists():
     if not rows: raise ValueError('Англи яриа олдсонгүй.')
     save(transcript,rows)
     (root/(asr+'.ok')).touch()
+elif stage=='mt' and side and side.name.endswith('.mn.srt'):
+    save(translated,read(transcript))
 elif stage=='mt' and not translated.exists():
     import runpy
     mt=weights('Nextcloud-AI/madlad400-3b-mt-ct2-int8','aa32bbdeba7880eff2096ec044cb155a340a9400','base-mt',['model.bin','tokenizer.json','shared_vocabulary.json','config.json','tokenizer_config.json','LICENSE*','README.md'],{'model.bin':'77b9fd9ab97c1259d07089b5f854393dad81bc5fb5647d3f9a5d101c94f40daa','tokenizer.json':'a2799ccc696b752ba00c34f58726bfe253a04921ceb6cfc620400f560474790b'})
     rows=read(transcript)
     fn=runpy.run_path(str(APP/'tools/madlad/madlad_worker.py'))['translate_lines']
-    texts=fn(mt,'en','mn',[r[2] for r in rows])
+    texts=dialogue([r[2] for r in rows],lambda lines:fn(mt,'en','mn',lines,cinema=True))
     if not all(re.search('[А-Яа-яӨөҮүЁё]',x) for x in texts): raise ValueError('Орчуулгын мөрийг шалгана уу.')
     save(translated,[[r[0],r[1],x] for r,x in zip(rows,texts,strict=True)])
 elif stage=='cast' and multi:
@@ -216,6 +302,9 @@ elif stage=='voice' and multi:
         if part.exists() and tag.exists() and tag.read_text()==sig:continue
         audio,sr=engine.speak(text,ref,'')
         if not audio.size or not np.isfinite(audio).all() or np.max(np.abs(audio))<.001:raise ValueError('Empty speech')
+        audio=audio.reshape(-1)
+        active=np.flatnonzero(np.abs(audio)>np.max(np.abs(audio))*.006)
+        if len(active):audio=audio[max(0,active[0]-int(sr*.055)):active[-1]+int(sr*.095)+1]
         def contour(y):
             n=max(1,len(y)//2400)
             return np.sqrt(np.mean(y[:n*2400].reshape(n,-1)**2,axis=1)+1e-7) if len(y)>=2400 else np.ones(1)
@@ -267,18 +356,21 @@ elif stage=='mux':
         f.setparams((1,2,rate,0,'NONE',''))
         for i,(a,b,text) in enumerate(rows):
             start=max(f.tell(),round(a*rate))
-            stop=round(min(b+.45,rows[i+1][0]) * rate) if i+1<len(rows) else round(b*rate)
+            stop=round(min(b+1.25,rows[i+1][0]-.04 if rows[i+1][0]>b+.04 else rows[i+1][0]) * rate) if i+1<len(rows) else round(b*rate)
             if stop<=start:raise ValueError('Overlapping timestamps')
             while f.tell()<start:f.writeframesraw(bytes(2*min(rate,start-f.tell())))
             with wave.open(str(work/f'{i}.wav'),'rb') as clip: dur=clip.getnframes()/clip.getframerate()
+            stop=min(stop,max(round(b*rate),start+round(dur*rate/.99)))
             speed=max(1,dur*rate/(stop-start))
+            if speed>1.35: print(f'{i+1} дэх мөрийг товчилбол илүү тод сонсогдоно ({speed:.2f}x)',flush=True)
             filters=[]
             while speed>2:filters.append('atempo=2');speed/=2
             filters.append(f'atempo={speed}')
             pcm=subprocess.check_output([ff,'-loglevel','error','-i',str(work/f'{i}.wav'),'-af',','.join(filters),'-ar',str(rate),'-ac','1','-f','s16le','-'])
             if not pcm:raise ValueError('Empty fitted audio')
             f.writeframesraw(pcm[:2*(stop-start)])
-    srt=''.join(f'{i+1}\n{stamp(a)} --> {stamp(b)}\n{t}\n\n' for i,(a,b,t) in enumerate(rows))
+            rows[i][1]=max(b,f.tell()/rate)
+    srt=captions(rows)
     with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
         video=Path(tmp)/'dub.mp4'
         graph='[1:a]apad[dub]'

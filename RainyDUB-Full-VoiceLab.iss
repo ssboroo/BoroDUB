@@ -2,7 +2,7 @@
 AppId=RainyStudio.RainyDUB.VoiceLab
 AppName=RainyDUB Full Voice Lab (Noncommercial)
 AppPublisher=Rainy Studio
-AppVersion=4.6.9.5
+AppVersion=4.6.9.6
 DefaultDirName={localappdata}\Programs\RainyDUBVoiceLab
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
