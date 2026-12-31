@@ -1,8 +1,11 @@
 name: Installed Pro acceptance
 on:
-  push:
-    branches: [release/commercial-5]
-    paths: ['.github/workflows/pro-acceptance.yml']
+  workflow_dispatch:
+    inputs:
+      installer_run:
+        type: string
+        required: true
+        description: Successful RainyDUB Pro Windows job run ID
 permissions:
   contents: read
   actions: read
@@ -17,16 +20,72 @@ jobs:
           python-version: '3.12.10'
       - name: Install the exact Windows package
         env:
+          RUN_TO_TEST: ${{ inputs.installer_run }}
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          for($n=0;$n -lt 45;$n++){
-            $state=gh api repos/$env:GITHUB_REPOSITORY/actions/runs/52968665773 --jq '.conclusion'
+          if($env:RUN_TO_TEST -notmatch '^[0-9]+$n -lt 45;$n++){
+            $state=gh api repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_TO_TEST --jq '.conclusion'
             if($state -eq 'success'){break}
             if($state -eq 'failure'){throw "No setup"}
             Start-Sleep 15
           }
-          gh run download 52968665773 --name RainyDUB-Pro-5.0.0-Windows-x64 -D bundle
+          gh run download $env:RUN_TO_TEST --name RainyDUB-Pro-5.0.0-Windows-x64 -D bundle
+          $setup=(Get-ChildItem bundle/*.exe)[0].FullName
+          if((Get-FileHash $setup).Hash -ne (Get-Content bundle/SHA256.txt -Raw).Trim()){throw "Checksum"}
+          $dir=Join-Path $env:RUNNER_TEMP 'Installed RainyDUB'
+          $p=Start-Process $setup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dir""" -Wait -PassThru
+          if($p.ExitCode){throw "Setup failed"}
+      - name: Test installed English speech to Mongolian MP4 and subtitle on Windows CPU
+        shell: pwsh
+        run: |
+          $env:PYTHONUTF8='1'
+          $dir=Join-Path $env:RUNNER_TEMP 'Installed RainyDUB'
+          $env:RD_LANG='en'
+          $env:RD_STYLE='auto'
+          $env:RD_BED='0'
+          $work=Join-Path $env:RUNNER_TEMP 'Видео test'
+          New-Item -Type Directory $work | Out-Null
+          [IO.File]::WriteAllBytes("$work/input.mp3",[Convert]::FromBase64String((Get-Content commercial/test.b64 -Raw)))
+          python -m pip install imageio-ffmpeg==0.6.0
+          python "$dir/video_cpu.py" sample "$work/input.mp3" "$work/data" "$work/input.mp4"
+          if($LASTEXITCODE){throw 'Sample video failed'}
+          & "$dir/python312/python.exe" -I -X utf8 "$dir/video_cpu.py" start "$work/input.mp4" "$work/data" "$work/output.mp4"
+          if($LASTEXITCODE){throw 'Video test failed'}
+          if(!(Test-Path "$work/output.mp4") -or !(Test-Path "$work/output.srt")){throw 'Missing output'}
+          $sourceFile=Get-ChildItem "$work/data/jobs" -Recurse -Filter source.json | Select-Object -First 1
+          Get-Content $sourceFile.FullName
+          Get-Content "$work/output.srt"
+          $captions=Get-Content "$work/output.srt" -Raw
+          if($captions -notmatch 'Хүлээлгэсэнд'){throw 'Wrong subject in apology'}
+          if($captions -notmatch 'Хаалг' -or $captions -notmatch 'аяга\s+ус'){throw 'Lost door or water in translation'}
+          & "$work/data/runtime3/Scripts/python.exe" -I -X utf8 -c "import sys,runpy,pathlib;fn=runpy.run_path(sys.argv[1])['translate_lines'];print(fn(pathlib.Path(sys.argv[2]),'ko','mn',['오늘은 날씨가 정말 좋아요.','明日また会いましょう。','Где находится ближайшая больница?','我明天去学校。','The train leaves tomorrow.']))" "$dir/madlad_worker.py" "$work/data/base-mt"
+          if($LASTEXITCODE){throw 'Translation quality pass failed'}
+          New-Item -Type Directory evidence | Out-Null
+          $report=Get-ChildItem "$work/data/jobs" -Recurse -Filter performance.json | Select-Object -First 1
+          $lines=Get-Content $report.FullName -Raw | ConvertFrom-Json
+          if(@($lines.source_hash | Sort-Object -Unique).Count -lt 2){throw 'Only one voice sample processed'}
+          Get-Content $report.FullName
+
+          $cast=Join-Path $report.DirectoryName 'cast.json'
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir/Cast.ps1" -Table "$cast" -SelfTest
+          if($LASTEXITCODE){throw "Review failed"}
+          $table=Get-Content $cast -Raw | ConvertFrom-Json
+          if($table[0].emotion -ne 'surprise' -or $table[0].voice -ne '0'){throw 'Review save failed'}
+          Copy-Item $report.FullName evidence
+          Copy-Item "$work/input.mp4","$work/output.mp4","$work/output.srt" evidence
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RainyDUB-Pro-video-test
+          path: evidence/*
+){throw 'Run number required'}
+          for($n=0;$n -lt 45;$n++){
+            $state=gh api repos/$env:GITHUB_REPOSITORY/actions/runs/$env:RUN_TO_TEST --jq '.conclusion'
+            if($state -eq 'success'){break}
+            if($state -eq 'failure'){throw "No setup"}
+            Start-Sleep 15
+          }
+          gh run download $env:RUN_TO_TEST --name RainyDUB-Pro-5.0.0-Windows-x64 -D bundle
           $setup=(Get-ChildItem bundle/*.exe)[0].FullName
           if((Get-FileHash $setup).Hash -ne (Get-Content bundle/SHA256.txt -Raw).Trim()){throw "Checksum"}
           $dir=Join-Path $env:RUNNER_TEMP 'Installed RainyDUB'

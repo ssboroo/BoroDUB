@@ -1,10 +1,11 @@
-"""English video -> Mongolian MP4/SRT. Each model runs in its own process."""
+"""Multilingual video -> Mongolian MP4/SRT. Each model runs in its own process."""
 import sys, os, json, subprocess, wave, hashlib, re, shutil, tempfile
 from pathlib import Path
 for stream in (sys.stdout,sys.stderr):
     if stream is not None: stream.reconfigure(encoding='utf-8',errors='replace')
 mode=os.environ.get('RD_STYLE','auto')
 multi=True
+voice_order=[0,3,*range(4,78),1,2]
 APP=Path(__file__).resolve().parent
 stage,source,base,out=sys.argv[1:]
 src,root,dest=map(Path,(source,base,out))
@@ -49,7 +50,7 @@ def import_srt(path):
         try:
             a,b=map(seconds,lines[0].split('-->'))
             t=re.sub(r'<[^>]+>|\{\\[^}]*\}','', ' '.join(lines[1:])).strip()
-            if not t or a<0 or b<=a or (rows and rows[-1][0]>=a):raise ValueError()
+            if not re.search(r'\w',t) or a<0 or b<=a or (rows and rows[-1][0]>=a):raise ValueError()
         except (IndexError,ValueError):
             raise ValueError(f'{path.name} — {n} дэх хадмалын хугацаа, бичвэрийг шалгана уу.')
         if rows:rows[-1][1]=min(rows[-1][1],a)
@@ -258,7 +259,7 @@ elif stage=='cast' and multi:
                     new=centers[k]*.85+vec*.15
                     centers[k]=new/np.linalg.norm(new)
                 raw=originals[i][2]
-                items.append(dict(line=i+1,role=str(k+1),voice=str(k%78),match=round(score,3),start=round(a,2),source=raw,text=text,emotion='auto',strength=2,rms=rms))
+                items.append(dict(line=i+1,role=str(k+1),voice=str(voice_order[k%78]),match=round(score,3),start=round(a,2),source=raw,text=text,emotion='auto',strength=2,rms=rms))
         finally:del pcm
     table=work/'cast.json'
     if not table.exists():save(table,items)
@@ -299,7 +300,7 @@ elif stage=='voice' and multi:
     import torch
     torch.set_num_threads(3)
     class SilentVoice(ValueError): pass
-    def speak(text,voice):
+    def speak(text,voice,i):
         sr=int(synth.output_sample_rate)
         chunks=[]
         for phrase in re.split(r'(?<=[.!?…])\s+',text.strip()):
@@ -342,7 +343,7 @@ elif stage=='voice' and multi:
         sig=hashlib.sha256(json.dumps([cue,text,pace,gain]).encode()).hexdigest()
         tag=work/f'{i}.sig'
         if part.exists() and tag.exists() and tag.read_text()==sig:return
-        audio,sr=speak(text,voice)
+        audio,sr=speak(text,voice,i)
         if not audio.size or not np.isfinite(audio).all() or np.max(np.abs(audio))<.001:raise ValueError('Empty speech')
         audio=audio.reshape(-1)
         active=np.flatnonzero(np.abs(audio)>np.max(np.abs(audio))*.006)
@@ -369,7 +370,7 @@ elif stage=='voice' and multi:
         groups.setdefault(int(item['voice']),[]).append(index)
     reserved=set(groups)
     for selected,ids in groups.items():
-        candidates=[selected]+[n for n in range(len(names)) if n not in reserved][:10]
+        candidates=[selected]+[n for n in voice_order if n not in reserved][:10]
         for voice in candidates:
             try:
                 for index in ids:render(index,voice)
@@ -379,10 +380,14 @@ elif stage=='voice' and multi:
                 if voice==candidates[-1]:raise
                 continue
             if voice!=selected:
+                for index in ids:items[index]['voice']=str(voice)
                 print(f'Хоолой {selected} дуугарсангүй. Бүх мөрийг {voice} дугаартай хоолойгоор дахин үүсгэлээ.',flush=True)
             reserved.add(voice)
             break
     save(work/'performance.json',report)
+    table=read(work/'cast.json')
+    for row,rendered in zip(table,items,strict=True):row['voice']=rendered['voice']
+    save(work/'cast.json',table)
 elif stage=='mux':
     import imageio_ffmpeg
     ff=imageio_ffmpeg.get_ffmpeg_exe()
