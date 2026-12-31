@@ -1,3 +1,10 @@
+## 2027-01-01 — 4.7.1 (Windows DLL repair)
+
+- Reuse a locked DLL only if its complete contents match the verified archive entry.
+- Stop cached RainyDUB sidecars before repairing CUDA libraries at a job boundary.
+- Retry transient Windows sharing errors and preserve differing locked libraries.
+- Run Windows file-sharing regression tests during the installer build. Preserve projects and completed stages.
+
 ## 2027-01-01 — 4.7.0 (noncommercial evaluation)
 
 ### Added
