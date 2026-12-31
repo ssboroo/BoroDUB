@@ -1,0 +1,79 @@
+name: RainyDUB Pro Windows
+on:
+  push:
+    branches: [release/commercial-5]
+    paths: ['commercial/**','.github/workflows/pro.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.10'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: commercial/shell -> target
+          cache-on-failure: true
+      - name: Build licensed Tauri shell
+        shell: pwsh
+        run: |
+          node --check commercial/ui/app.js
+          if($LASTEXITCODE){throw "UI syntax"}
+          New-Item -Type Directory commercial/shell/icons -Force | Out-Null
+          npm install --no-save @resvg/resvg-js png-to-ico
+          if($LASTEXITCODE){throw "Icon tools"}
+          node --input-type=module -e "import fs from 'node:fs';import {Resvg} from '@resvg/resvg-js';import ico from 'png-to-ico';let png=new Resvg(fs.readFileSync('commercial/ui/logo.svg'),{fitTo:{mode:'width',value:256}}).render().asPng();fs.writeFileSync('commercial/shell/icons/icon.png',png);fs.writeFileSync('commercial/shell/icons/icon.ico',await ico('commercial/shell/icons/icon.png'))"
+          if($LASTEXITCODE){throw 'Icon render'}
+          cargo build --release --manifest-path commercial/shell/Cargo.toml
+          if($LASTEXITCODE){throw 'Rust build'}
+          $stage=Join-Path $PWD 'out/RainyDUB'
+          New-Item -Type Directory $stage -Force | Out-Null
+          Copy-Item commercial/shell/target/release/rainydub-pro.exe "$stage/RainyDUB.exe"
+          Copy-Item commercial/*.py,commercial/Cast.ps1,commercial/NOTICE.txt,LICENSE $stage
+          $runtime=Join-Path $stage 'python312'
+          New-Item -Type Directory $runtime | Out-Null
+          $base=python -c "import sys;print(sys.base_prefix)"
+          Copy-Item "$base/*.exe","$base/*.dll","$base/LICENSE.txt" $runtime
+          foreach($part in @("DLLs","Lib")){
+            robocopy "$base/$part" "$runtime/$part" /E /XD __pycache__ site-packages test tests idlelib tkinter /NFL /NDL /NJH /NJS
+            if($LASTEXITCODE -ge 8){throw 'Runtime copy failed'}
+          }
+          & "$runtime/python.exe" -I -c "import ensurepip,ssl,venv"
+          if($LASTEXITCODE){throw 'Incomplete runtime'}
+      - name: Build and smoke-test full Windows setup
+        shell: pwsh
+        run: |
+          $iscc="${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if(!(Test-Path $iscc)){choco install innosetup -y --no-progress}
+          & $iscc 'commercial/Pro.iss'
+          if($LASTEXITCODE -ne 0){throw "Installer compiler failed"}
+          $exe='out/Installer/RainyDUB-Pro-5.0.0-Setup-x64.exe'
+          $dir=Join-Path $env:RUNNER_TEMP 'RainyDUB-Full-Test'
+          $p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dir""" -Wait -PassThru
+          if($p.ExitCode -ne 0){throw "Setup smoke test failed"}
+          foreach($file in @('RainyDUB.exe','Cast.ps1','video_cpu.py','madlad_worker.py','python312/python.exe')){
+            if(!(Test-Path "$dir/$file")){throw "Missing $file"}
+          }
+
+          '[{"role":"1","voice":"0","source":"hello","text":"hello","emotion":"auto","strength":2,"start":0,"match":0}]' | Set-Content -Encoding utf8 "$dir/test.json"
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir/Cast.ps1" -Table "$dir/test.json" -SelfTest
+          if($LASTEXITCODE){throw "Review failed"}
+          & "$dir/python312/python.exe" -I -m venv "$dir/test env"
+          if($LASTEXITCODE){throw 'venv failed'}
+          $p=Start-Process "$dir/RainyDUB.exe" -PassThru
+          Start-Sleep 5
+          $p.Refresh()
+          if($p.HasExited -or !$p.MainWindowHandle){throw 'Activation window missing'}
+          Write-Host $p.MainWindowTitle
+          $p.Kill()
+          (Get-FileHash $exe -Algorithm SHA256).Hash | Set-Content out/Installer/SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RainyDUB-Pro-5.0.0-Windows-x64
+          path: out/Installer/*
+          if-no-files-found: error

@@ -1,0 +1,15 @@
+[package]
+name="rainydub-pro"
+version="5.0.0"
+edition="2021"
+[workspace]
+[build-dependencies]
+tauri-build="2"
+[dependencies]
+tauri={version="2",features=["custom-protocol"]}
+ring="0.17"
+winreg="0.55"
+rfd="0.15"
+[profile.release]
+strip=true
+opt-level="s"

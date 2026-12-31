@@ -1,0 +1,14 @@
+RainyDUB Pro 5.0.0 — Rainy Studio
+Application license and copyright notices: LICENSE.
+Python 3.12: python312/LICENSE.txt (PSF). Microsoft WebView2 required.
+Downloaded at first use, not bundled. Upstream terms apply.
+MADLAD-400 3B MT (Google, Nextcloud-AI INT8) Apache-2.0
+https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8
+Mongolian VITS (Bokhbat) Apache-2.0
+https://huggingface.co/Bokhbat/mongolian-vits-tts
+https://www.apache.org/licenses/LICENSE-2.0
+OpenAI Whisper MIT https://github.com/openai/whisper
+Resemblyzer Apache-2.0 https://github.com/resemble-ai/Resemblyzer
+Coqui TTS MPL-2.0 https://github.com/idiap/coqui-ai-TTS
+FFmpeg via imageio-ffmpeg, separate executable https://github.com/imageio/imageio-ffmpeg
+Use only audio and video you have the rights to process. No endorsement by speakers or model authors.
