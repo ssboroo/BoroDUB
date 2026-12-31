@@ -4,7 +4,6 @@ from pathlib import Path
 for stream in (sys.stdout,sys.stderr):
     if stream is not None: stream.reconfigure(encoding='utf-8',errors='replace')
 mode=os.environ.get('RD_STYLE','auto')
-multi=mode in ('auto','calm','joy','sad','firm')
 multi=True
 APP=Path(__file__).resolve().parent
 stage,source,base,out=sys.argv[1:]
@@ -297,6 +296,28 @@ elif stage=='voice' and multi:
     originals=read(transcript)
     rows=read(translated)
     items=read(work/"directed.json")
+    import torch
+    torch.set_num_threads(3)
+    def speak(text,voice):
+        sr=int(synth.output_sample_rate)
+        chunks=[]
+        for phrase in re.split(r'(?<=[.!?…])\s+',text.strip()):
+            if not re.search(r'\w',phrase):continue
+            normalized=norm.normalize(phrase,strict=True)
+            for trial in range(4):
+                torch.manual_seed(420+trial)
+                np.random.seed(420+trial)
+                line=normalized if trial<2 else normalized.rstrip('.?!…')+'.'
+                clip=np.asarray(synth.tts(line,speaker_name=names[voice],split_sentences=False),dtype=np.float32).reshape(-1)
+                if len(clip)>sr*.08 and np.isfinite(clip).all() and np.count_nonzero(np.abs(clip)>.001)>sr*.018:
+                    audible=np.flatnonzero(np.abs(clip)>.001)
+                    chunks.append(clip[max(0,audible[0]-sr//20):audible[-1]+sr//9+1])
+                    break
+                print('Дууг дахин үүсгэж байна',voice,trial+1,flush=True)
+            else:
+                raise ValueError(f'{i+1} дэх мөрийн {voice} дугаартай хоолой дуугарсангүй. Өөр хоолой сонгоно уу.')
+        if not chunks:raise ValueError(f'{i+1} дэх мөрөнд яриа алга.')
+        return np.concatenate(chunks),sr
     report=[]
     for i,(a,b,text) in enumerate(rows):
         it=items[i]
@@ -321,9 +342,7 @@ elif stage=='voice' and multi:
         sig=hashlib.sha256(json.dumps([cue,text,pace,gain]).encode()).hexdigest()
         tag=work/f'{i}.sig'
         if part.exists() and tag.exists() and tag.read_text()==sig:continue
-        spoken=norm.normalize(text,strict=True)
-        audio=np.asarray(synth.tts(spoken,speaker_name=names[voice]),dtype=np.float32)
-        sr=int(synth.output_sample_rate)
+        audio,sr=speak(text,voice)
         if not audio.size or not np.isfinite(audio).all() or np.max(np.abs(audio))<.001:raise ValueError('Empty speech')
         audio=audio.reshape(-1)
         active=np.flatnonzero(np.abs(audio)>np.max(np.abs(audio))*.006)
