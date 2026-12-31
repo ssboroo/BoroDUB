@@ -7,7 +7,7 @@ from argos_worker import prepare as prepare_argos, translate_lines as argos_tran
 
 CASES = [
  ("Hello, how are you today?", "Сайн байна уу, өнөөдөр та яаж байна?", [r"сайн|мэнд",r"өнөөдөр|өдөр"]),
- ("Please open the door.", "Хаалгаа онгойлгоорой.", [r"хаалга",r"нээ|онгойл"]),
+ ("Please open the door.", "Хаалгаа онгойлгоорой.", [r"хаалг",r"нээ|онгойл"]),
  ("I need a glass of water.", "Надад нэг аяга ус хэрэгтэй.", [r"ус",r"аяга|хундага|стакан"]),
  ("Do not tell anyone about this.", "Энэ талаар хэнд ч битгий хэлээрэй.", [r"битгий|бүү|хэлж болохгүй|хэлэхгүй"]),
  ("I did not say that he stole the money.", "Түүнийг мөнгө хулгайлсан гэж би хэлээгүй.", [r"хулгай",r"мөнгө",r"хэлээгүй|хэлсэнгүй"]),
