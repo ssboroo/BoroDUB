@@ -43,19 +43,19 @@ jobs:
           python-version: '3.12'
       - run: pip install ctranslate2==4.9.5 sentencepiece==0.2.3 tokenizers==0.22.1
       - name: Real offline CPU translation using shipping worker
-        run: python scripts/benchmark_mongolian_mt.py madlad --out result.json
+        run: python scripts/benchmark_mongolian_mt.py argos --out result.json
       - name: Enforce sanity gate
         shell: pwsh
         run: |
           $report = Get-Content result.json -Raw -Encoding UTF8 | ConvertFrom-Json
           if ($report.keyword_pass -lt 10 -or @($report.rows | Select-Object -First 3 | Where-Object { -not $_.keyword_sanity }).Count -gt 0) {
-            throw "MADLAD sanity gate failed: $($report.keyword_pass)/$($report.total)"
+            throw "Argos sanity gate failed: $($report.keyword_pass)/$($report.total)"
           }
-          Write-Host "MADLAD sanity passed; native-speaker review remains required."
+          Write-Host "Argos sanity passed; native-speaker review remains required."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: madlad-quality
+          name: argos-quality
           path: result.json
 
   research-voice-validation:
