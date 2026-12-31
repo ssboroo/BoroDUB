@@ -9,6 +9,12 @@ def serve(route):
     if path.is_relative_to(base) and path.is_file():
         route.fulfill(path=path,content_type='application/javascript' if rel.endswith('.js') else mimetypes.guess_type(rel)[0] or 'application/octet-stream')
     elif rel=='setup/status':route.fulfill(json={'ready':False,'components':[],'gpu':{}})
+    elif rel=='projects':route.fulfill(json={'projects':[]})
+    elif rel=='url/fetches':route.fulfill(json={'fetches':[]})
+    elif rel=='url/tool':route.fulfill(json={'installed':False,'updating':False})
+    elif rel=='voices':route.fulfill(json={'voices':[]})
+    elif rel=='settings/launch':route.fulfill(json={'defaults':{},'saved':False})
+    elif rel=='engine/capabilities':route.fulfill(json={'selection':{},'components':[],'engines':[]})
     else:route.fulfill(status=404,json={'error':'preview'})
 with sync_playwright() as p:
     b=p.chromium.launch(channel='msedge')
@@ -30,3 +36,6 @@ with sync_playwright() as p:
     page.screenshot(path='screen-manual.png')
     page.get_by_text('Автомат дуу оруулалт',exact=True).first.click(timeout=5000)
     assert page.locator('fieldset select option').count()>=21
+    page.locator('fieldset select').first.select_option('ko')
+    with page.expect_request('**/rainydub-pro/start?lang=ko&review=1&bed=0',timeout=5000):
+        page.get_by_role('button',name='Видео сонгож дуу оруулах').click()
