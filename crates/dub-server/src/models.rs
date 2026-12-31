@@ -160,6 +160,7 @@ pub fn is_selection_key(key: &str) -> bool {
             // gpu = CUDA, cpu = без NVIDIA. sep=сепарация(BSRoformer CUDA/CPU-сборка), diar=диаризация
             // (Sortformer onnx CUDA-EP/CPU), asr=локальный ASR (Parakeet onnx / Whisper CTranslate2).
             | "local_backend" | "sep_backend" | "diar_backend" | "asr_backend"
+            | "mn_voice_consent"
             | "tts_backend"     // voicing engines (Higgs and Supertonic in audiocpp_server, Qwen3-TTS): auto|gpu|vulkan|cpu
             | "gpu_index"       // карта NVIDIA по порядку PCI (как nvidia-smi); "auto" — как решит драйвер; со следующего запуска
             // Лимиты RAM (видимые контролы в настройках, НЕ авто-магия): против OOM на слабой памяти.
@@ -209,6 +210,7 @@ pub fn is_selection_key(key: &str) -> bool {
 /// Допустимое значение слота, у которого значения — перечень. Для прочих слотов — любое непустое.
 pub fn is_selection_value(key: &str, value: &str) -> bool {
     match key {
+        "mn_voice_consent" => matches!(value, "0" | "1"),
         "mt_mode" => matches!(value, "auto" | "quality" | "speed" | "rainy" | "madlad"),
         "llm_provider" | "vision_provider" => LlmBackend::parse(value).is_some(),
         "tts_provider" => matches!(value, "local" | "openrouter" | "google"),
@@ -881,6 +883,9 @@ pub fn resolve_tts(mroot: &Path, sel: &Value) -> (PathBuf, String) {
             .unwrap_or("q8_0")
             .to_string();
         return (d, q);
+    }
+    if let Some(engine) = pick(sel, "tts").filter(|id| crate::mn_voice::is_engine(id)) {
+        return (mroot.join("mn-research"), engine.to_string());
     }
     if pick(sel, "tts") == Some(DRAMA_TTS) {
         return (mroot.join(DRAMA_TTS), DRAMA_TTS.to_string());
