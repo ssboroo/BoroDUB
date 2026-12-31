@@ -2,13 +2,13 @@
 AppId=RainyStudio.RainyDUBPro
 AppName=RainyDUB Pro
 AppPublisher=Rainy Studio
-AppVersion=5.0.0
+AppVersion=5.0.1
 DefaultDirName={localappdata}\Programs\RainyDUBPro
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\out\Installer
-OutputBaseFilename=RainyDUB-Pro-5.0.0-Setup-x64
+OutputBaseFilename=RainyDUB-Pro-5.0.1-Setup-x64
 Compression=lzma2/fast
 SolidCompression=yes
 WizardStyle=modern

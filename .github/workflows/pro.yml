@@ -2,22 +2,25 @@ name: RainyDUB Pro Windows
 on:
   push:
     branches: [release/commercial-5]
-    paths: ['commercial/**','.github/workflows/pro.yml']
+    paths: ['frontend/**','desktop/**','commercial/**','.github/workflows/pro.yml']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   package:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 70
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12.10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: commercial/shell -> target
+          workspaces: desktop/src-tauri -> target
           cache-on-failure: true
       - name: Build licensed Tauri shell
         shell: pwsh
@@ -29,11 +32,27 @@ jobs:
           if($LASTEXITCODE){throw "Icon tools"}
           node --input-type=module -e "import fs from 'node:fs';import {Resvg} from '@resvg/resvg-js';import ico from 'png-to-ico';let png=new Resvg(fs.readFileSync('commercial/ui/logo.svg'),{fitTo:{mode:'width',value:256}}).render().asPng();fs.writeFileSync('commercial/shell/icons/icon.png',png);fs.writeFileSync('commercial/shell/icons/icon.ico',await ico('commercial/shell/icons/icon.png'))"
           if($LASTEXITCODE){throw 'Icon render'}
-          cargo build --release --manifest-path commercial/shell/Cargo.toml
+          Copy-Item commercial/shell/icons/icon.* desktop/src-tauri/icons -Force
+          Push-Location frontend
+          npm ci
+          if($LASTEXITCODE){throw 'Frontend dependencies'}
+          npm run build
+          if($LASTEXITCODE){throw 'Editor build'}
+          Pop-Location
+          Push-Location desktop
+          npm ci
+          if($LASTEXITCODE){throw 'Desktop dependencies'}
+          npm run build
+          Pop-Location
           if($LASTEXITCODE){throw 'Rust build'}
           $stage=Join-Path $PWD 'out/RainyDUB'
           New-Item -Type Directory $stage -Force | Out-Null
-          Copy-Item commercial/shell/target/release/rainydub-pro.exe "$stage/RainyDUB.exe"
+          $exe=Get-ChildItem desktop/src-tauri/target/release/*.exe | Where-Object { $_.Name -in @('RainyDUB.exe','dub-studio-desktop.exe','Dub-Studio.exe') } | Select-Object -First 1
+          Copy-Item $exe.FullName "$stage/RainyDUB.exe"
+          New-Item -Type Directory "$stage/frontend","$stage/models" | Out-Null
+          New-Item -Type File "$stage/portable.flag","$stage/models/.empty" | Out-Null
+          Copy-Item frontend/dist "$stage/frontend/dist" -Recurse
+          Copy-Item fonts "$stage/fonts" -Recurse
           Copy-Item commercial/*.py,commercial/Cast.ps1,commercial/NOTICE.txt,LICENSE $stage
           $runtime=Join-Path $stage 'python312'
           New-Item -Type Directory $runtime | Out-Null
@@ -52,11 +71,11 @@ jobs:
           if(!(Test-Path $iscc)){choco install innosetup -y --no-progress}
           & $iscc 'commercial/Pro.iss'
           if($LASTEXITCODE -ne 0){throw "Installer compiler failed"}
-          $exe='out/Installer/RainyDUB-Pro-5.0.0-Setup-x64.exe'
+          $exe='out/Installer/RainyDUB-Pro-5.0.1-Setup-x64.exe'
           $dir=Join-Path $env:RUNNER_TEMP 'RainyDUB-Full-Test'
           $p=Start-Process $exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=""$dir""" -Wait -PassThru
           if($p.ExitCode -ne 0){throw "Setup smoke test failed"}
-          foreach($file in @('RainyDUB.exe','Cast.ps1','video_cpu.py','madlad_worker.py','python312/python.exe')){
+          foreach($file in @('RainyDUB.exe','frontend/dist/index.html','frontend/dist/rainydub.svg','portable.flag','Cast.ps1','video_cpu.py','madlad_worker.py','python312/python.exe')){
             if(!(Test-Path "$dir/$file")){throw "Missing $file"}
           }
 
@@ -146,6 +165,6 @@ jobs:
           path: evidence/*
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-Pro-5.0.0-Windows-x64
+          name: RainyDUB-Pro-5.0.1-Windows-x64
           path: out/Installer/*
           if-no-files-found: error

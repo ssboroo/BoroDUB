@@ -256,6 +256,8 @@ fn confirm_close(app: &tauri::AppHandle) {
 
 #[cfg(windows)]
 mod license;
+#[cfg(windows)]
+mod pro;
 
 pub fn run() {
     #[cfg(windows)]
@@ -319,14 +321,16 @@ pub fn run() {
             // (иконка висела на консольном окне). Ставим её на само GUI-окно.
             let icon = app.default_window_icon().cloned();
             let (for_tabs, for_links) = (app.handle().clone(), app.handle().clone());
+            #[cfg(windows)]
+            let pro_app=app.handle().clone();
             let win = WebviewWindowBuilder::new(
                 app,
                 "main",
                 WebviewUrl::External(url.parse().expect("валидный URL")),
             )
             .title(format!("RainyDUB {}", app.package_info().version))
-            .inner_size(1600.0, 1040.0)
-            .min_inner_size(1280.0, 800.0)
+            .inner_size(1260.0, 720.0)
+            .min_inner_size(1024.0, 640.0)
             .resizable(true)
             // Tauri v2 по умолчанию перехватывает OS-drop файлов -> HTML5 onDrop в дропзоне НЕ срабатывает
             // (юзеры жаловались «перетаскивание не работает»). Отключаем перехват -> webview сам ловит drop.
@@ -338,6 +342,12 @@ pub fn run() {
             })
             .on_navigation(move |target| {
                 let own = target.host_str() == Some("127.0.0.1") && target.port() == Some(port);
+                #[cfg(windows)]
+                if own && target.path()=="/rainydub-pro/start" {
+                    let args=target.query_pairs().into_owned().collect::<std::collections::HashMap<_,_>>();
+                    pro::start(pro_app.clone(),args.get("lang").cloned().unwrap_or_else(||"auto".into()),args.get("review").map(String::as_str)!=Some("0"),args.get("bed").map(String::as_str)==Some("1"));
+                    return false;
+                }
                 if own || !matches!(target.scheme(), "http" | "https") {
                     return true;
                 }

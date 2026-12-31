@@ -1,4 +1,4 @@
-import { prepareLocalDub } from "./lib/autoDub";
+
 import StudioContact from "./components/StudioContact";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -765,11 +765,11 @@ function TopBar() {
   });
   useBridgeCommand("open_help", (args) => { takeArgs("ui_open_help", args, []); setHelp(true); return { open: "help" }; });
   return (
-    <header className="flex items-center gap-2 px-5 h-14 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
+    <header className="flex items-center gap-2 px-4 min-h-14 py-1 flex-wrap border-b border-[var(--color-border)] bg-[var(--color-surface)]">
       <div className="flex items-center gap-3 shrink-0">
         <span className="flex items-center gap-2 font-bold tracking-tight">
-          <img src="/rainydub.svg" alt="" width={32} height={32} className="rounded-[7px] bg-white shadow-sm ring-1 ring-[var(--color-border)] shrink-0" />
-          {t("app.name")}
+          <img src="/rainydub.svg" alt="" width={36} height={36} className="rounded-[7px] bg-white shadow-sm ring-1 ring-[var(--color-border)] shrink-0" />
+          {t("app.name")} <span className="text-[11px] font-semibold text-[var(--color-accent)]">Pro</span>
           <span className="font-normal text-[11px] text-[var(--color-muted)] tracking-normal" title={t("app.name") + " v" + __APP_VERSION__}>v{__APP_VERSION__}</span>
         </span>
         {/* Режимы редактора телепортируются сюда из Editor (портал), рядом с лого. */}
@@ -827,7 +827,7 @@ const MEDIA_ACCEPT = `${VIDEO_ACCEPT},${AUDIO_ACCEPT}`;
 const AUDIO_EXT = /\.(wav|mp3|flac|m4a|aac|ogg|opus|wma|aiff|aif|alac)$/i;
 // Файл — аудио (без видеодорожки)? По MIME или расширению. Видео-MIME имеет приоритет (напр. .ogv/.m4v).
 const isAudioFile = (f: File) => !f.type.startsWith("video/") && (f.type.startsWith("audio/") || AUDIO_EXT.test(f.name));
-const isVideoFile = (f: File) => !isAudioFile(f) && (f.type.startsWith("video/") || VIDEO_ACCEPT.split(",").slice(1).some(ext => f.name.toLowerCase().endsWith(ext)));
+
 
 // Стиль перевода (#112): пресет -> АНГЛИЙСКАЯ инструкция для Геммы (уходит на бэк как translate_style).
 // "" = обычный (без указаний). "custom" -> берётся свой текст из textarea. Формулировки на английском.
@@ -971,7 +971,7 @@ function DropZone() {
   const [fetched, setFetched] = useState<{ pid: string; title: string; duration: number | null; audioOnly: boolean; subsLang: string | null } | null>(null);
   const [autoDub, setAutoDub] = useState(() => localStorage.getItem("rainydub:auto") !== "off");
   const autoBusy = useRef(false);
-  const canAuto = !fetched && (!file || isVideoFile(file));
+  const canAuto = !fetched && !file;
   const quickMode = autoDub && canAuto;
   const chooseAutoMode = (enabled: boolean) => {
     setAutoDub(enabled);
@@ -980,11 +980,7 @@ function DropZone() {
   const pickFile = (f: File) => {
     if (autoBusy.current) return;
     setFile(f); setFetched(null);
-    if (autoDub && isVideoFile(f)) {
-      void runAutomatic(f);
-    } else if (!isVideoFile(f)) {
-      setAutoDub(false);
-    }
+    setAutoDub(false);
   };
   const takeFetched = (f: UrlFetch & { pid: string }) => {
     setAutoDub(false);
@@ -1160,39 +1156,26 @@ function DropZone() {
     }
   }
 
-  async function runAutomatic(input: File) {
-    if (autoBusy.current || !isVideoFile(input)) return;
-    autoBusy.current = true;
-    srcReq.current = "";
-    s.setStage("analyzing");
-    s.setAudioOnly(false);
-    s.setRendered(false);
-    s.setJobSteps(["download", "separating", "diarizing", "recognizing", "translating", "voicing", "assembling"]);
-    s.setProgress("download", t("drop.auto"), null);
-    s.clearResumed();
-    try {
-      await prepareLocalDub();
-      const { project_id: pid } = await api.createProject(input, null);
-      s.setPid(pid);
-      const analysis = await api.analyze(pid, "mn", "dub", "auto", "translate", "", true, false);
-      const result = await watchWithResume(pid, "analyze", analysis.job_id);
-      reportVoiceSlots((result as AnalyzeResult).post.voice_slots);
-      s.setProject(await api.getProject(pid));
-      const render = await api.render(pid);
-      await watchWithResume(pid, "render", render.job_id, "voicing");
-      s.setProject(await api.getProject(pid));
-      s.bumpDub();
-      s.setRendered(true);
-      s.setStage("editor");
-      playSfx("success");
-    } catch (err) {
-      if (err instanceof JobCancelledError) s.setProgress("", "", null);
-      else { s.setProgress("error", String(err), null); playSfx("error"); }
-      s.setStage("empty");
-    } finally {
-      autoBusy.current = false;
-    }
-  }
+  const [proLang,setProLang] = useState("auto");
+  const [checkLines,setCheckLines] = useState(true);
+  const [mixOriginal,setMixOriginal] = useState(false);
+  const [proStatus,setProStatus] = useState({msg:"",done:true,error:false});
+  useEffect(() => {
+    const receive = (event:Event) => {
+      const data=(event as CustomEvent).detail;
+      autoBusy.current=!data.done;
+      setProStatus(data);
+    };
+    window.addEventListener("rainy-progress", receive);
+    return ()=>window.removeEventListener("rainy-progress",receive);
+  }, []);
+  const browseVideo = () => {
+    if (autoBusy.current) return;
+    if (!quickMode) {inputRef.current?.click();return;}
+    autoBusy.current=true;
+    setProStatus({msg:"Видеогоо сонгоод хадгалах газраа заана уу.",done:false,error:false});
+    location.assign("/rainydub-pro/start?lang="+proLang+"&review="+Number(checkLines)+"&bed="+Number(mixOriginal));
+  };
 
   async function run() {
     const source: { pid: string } | { file: File } | null = fetched ? { pid: fetched.pid } : file ? { file } : null;
@@ -1342,11 +1325,11 @@ function DropZone() {
           </div>
           <div
             role="button" tabIndex={0} aria-label={t("drop.browse")}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inputRef.current?.click(); } }}
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); browseVideo(); } }}
             onDragOver={(e) => { e.preventDefault(); setOver(true); }}
             onDragLeave={() => setOver(false)}
             onDrop={(e) => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files?.[0]; if (f) pickFile(f); }}
-            onClick={() => inputRef.current?.click()}
+            onClick={browseVideo}
             className={`group relative aspect-[4/3] rounded-2xl border grid place-items-center cursor-pointer overflow-hidden transition-all duration-200
               ${over ? "border-[var(--color-accent)] bg-[color-mix(in_oklab,var(--color-accent)_9%,var(--color-surface))] shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-accent)_18%,transparent)]"
                      : "border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-2)] hover:border-[#3a414c]"}`}
@@ -1403,13 +1386,18 @@ function DropZone() {
             </div>
           </div>
           <UrlImport staged={fetched ? fetched.pid : null} onReady={takeFetched} />
+          {proStatus.msg && <div role="status" className={"my-3 break-words text-sm "+(proStatus.error?"text-red-500":"")}>{proStatus.msg}</div>}
           {quickMode ? (
-            file && (
-              <button type="button" onClick={() => void runAutomatic(file)}
-                className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent)] px-4 py-2.5 text-sm font-semibold hover:brightness-105 transition">
-                {t("drop.start")} <ArrowRight size={16} />
-              </button>
-            )
+            <fieldset disabled={!proStatus.done} className="grid gap-3 mt-3 text-sm">
+              <label className="flex items-center justify-between">{t("drop.sourceLang")}
+                <select className="rounded-lg px-3 bg-[var(--color-surface-2)]" value={proLang} onChange={e=>setProLang(e.target.value)}>
+                {Object.entries({auto:"Автомат",en:"Англи",ko:"Солонгос",zh:"Хятад",ja:"Япон",ru:"Орос",fr:"Франц",de:"Герман",es:"Испани",it:"Итали",pt:"Португал",tr:"Турк",hi:"Хинди",ar:"Араб",th:"Тай",vi:"Вьетнам",id:"Индонез",kk:"Казах",uk:"Украин",pl:"Польш",nl:"Нидерланд"}).map(([k,v])=><option key={k} value={k}>{v}</option>)}
+                </select>
+              </label>
+              <label><input type="checkbox" checked={checkLines} onChange={e=>setCheckLines(e.target.checked)}/> Дүр, хоолой, орчуулгыг мөр бүрээр шалгах</label>
+              <label><input type="checkbox" checked={mixOriginal} onChange={e=>setMixOriginal(e.target.checked)}/> Эх дууг намсгаж үлдээх</label>
+              <button type="button" onClick={browseVideo} className="rounded-lg py-2.5 bg-[var(--color-accent)] text-[var(--color-on-accent)] font-semibold disabled:opacity-50">Видео сонгож дуу оруулах</button>
+            </fieldset>
           ) : (
             <>
           <div className="mt-4 grid grid-cols-[minmax(0,1fr)_24px_minmax(0,1fr)] gap-2 items-end">

@@ -27,8 +27,11 @@ pub fn verify() -> Result<(), &'static str> {
     let device = id.as_ref().iter().map(|b| format!("{b:02x}")).collect::<String>();
     let dest = std::env::current_exe().map_err(|_| DEVICE_ERROR)?.with_file_name("RainyDUB.lic");
     if read(&dest, &device).is_some() { return Ok(()); }
+    if let Some(old)=std::env::var_os("LOCALAPPDATA").map(|d|std::path::PathBuf::from(d).join("Programs/RainyDUB/RainyDUB.lic")){
+        if let Some(bytes)=read(&old,&device){if fs::write(&dest,bytes).is_ok(){return Ok(());}}
+    }
     let ask = rfd::MessageDialog::new().set_title("RainyDUB · Лиценз")
-        .set_description("Нээгдэх хуудсан дахь компьютерийн кодыг Rainy Studio-д илгээж, RainyDUB.lic файлаа авсны дараа сонгоно уу. Зөвхөн Windows дугаарын хэш ашиглана.")
+        .set_description(format!("Компьютерийн код\n{device}\n\nИдэвхжүүлэх хуудас нээгдэнэ. Лицензтэй бол RainyDUB.lic файлаа сонгоно уу."))
         .set_buttons(rfd::MessageButtons::OkCancel).show();
     if ask != rfd::MessageDialogResult::Ok { return Err("Идэвхжүүлэлтийг цуцаллаа."); }
     let url = format!("https://dub.rainy.studio/activate/#{device}");
