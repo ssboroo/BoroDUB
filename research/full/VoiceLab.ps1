@@ -20,7 +20,11 @@ function Add-Control($type,$text,$x,$y,$w,$h){
 }
 $title=Add-Control Label 'RainyDUB · Монгол дуу оруулалт' 24 12 435 38
 $title.Font=New-Object Drawing.Font('Segoe UI',14,[Drawing.FontStyle]::Bold)
-$video=Add-Control Button 'Видео сонгох  ·  Англи → Монгол  ·  Автомат CPU' 24 53 400 34
+$language=Add-Control ComboBox '' 462 14 237 30
+$language.DropDownStyle='DropDownList'
+$language.Items.AddRange(@('Эх хэл · Автомат','Англи','Солонгос','Хятад','Япон','Орос','Франц','Герман','Испани','Итали','Португал','Турк','Хинди','Араб','Тай','Вьетнам','Индонез','Казах','Украин','Польш','Нидерланд'))
+$language.SelectedIndex=0
+$video=Add-Control Button 'Видео сонгох  ·  Олон хэл → Монгол  ·  Автомат CPU' 24 53 400 34
 $styleBox=Add-Control ComboBox '' 435 56 264 30
 $styleBox.DropDownStyle='DropDownList'
 $styleBox.Items.AddRange(@('Олон хоолой · Автомат','Олон хоолой · Тайван','Олон хоолой · Баяртай','Олон хоолой · Гунигтай','Олон хоолой · Шийдэмгий','Нэг хоолой · MMS'))
@@ -40,6 +44,7 @@ $video.Add_Click({
   if((Test-Path $save.FileName) -or (Test-Path ([IO.Path]::ChangeExtension($save.FileName,'srt')))){throw 'Өөр нэр сонгоно уу.'}
   if([Windows.Forms.MessageBox]::Show('Эхний удаа хэдэн ГБ загвар татна. Эх дууг үлдээвэл гадаад яриа сул сонсогдож болно. Зөвхөн ашиглах зөвшөөрөлтэй хоолой сонгоно уу. MP4 болон SRT хадгална.','RainyDUB','OKCancel') -ne 'OK'){return}
   $env:PYTHONUTF8='1'
+  $env:RD_LANG=@('auto','en','ko','zh','ja','ru','fr','de','es','it','pt','tr','hi','ar','th','vi','id','kk','uk','pl','nl')[$language.SelectedIndex]
   $env:RD_STYLE=@('auto','calm','joy','sad','firm','single')[$styleBox.SelectedIndex]
   $env:RD_REVIEW=if($review.Checked){'1'}else{'0'}
   $env:RD_BED=if($bed.Checked){'1'}else{'0'}

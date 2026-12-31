@@ -116,7 +116,10 @@ def captions(rows):
             pos=stop
     return ''.join(cues)
 
-side=next((src.with_suffix(ext) for ext in ('.mn.srt','.en.srt') if src.with_suffix(ext).is_file()),None)
+languages={"en":"eng_Latn","ko":"kor_Hang","zh":"zho_Hans","ja":"jpn_Jpan","ru":"rus_Cyrl","fr":"fra_Latn","de":"deu_Latn","es":"spa_Latn","it":"ita_Latn","pt":"por_Latn","tr":"tur_Latn","hi":"hin_Deva","ar":"arb_Arab","th":"tha_Thai","vi":"vie_Latn","id":"ind_Latn","kk":"kaz_Cyrl","uk":"ukr_Cyrl","pl":"pol_Latn","nl":"nld_Latn"}
+lang=os.environ.get('RD_LANG','auto')
+side=next((src.with_suffix('.'+code+'.srt') for code in (['mn']+([lang] if lang!='auto' else list(languages))) if src.with_suffix('.'+code+'.srt').is_file()),None)
+if side:lang=side.suffixes[-2][1:]
 if stage=='start':
     print('1/5  CPU горимыг бэлдэж байна',flush=True)
     if not (root/'runtime3/ready3').exists() or not py.exists():
@@ -136,11 +139,11 @@ if stage=='start':
         (root/'runtime3/casting-v1').touch()
     if src==dest or dest.exists() or dest.with_suffix('.srt').exists():
         raise FileExistsError('Шинэ файлын нэр сонгоно уу.')
-    key=hashlib.sha256(str(("r6",str(side),hashlib.sha256(side.read_bytes()).hexdigest() if side else "",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
+    key=hashlib.sha256(str(("r7",lang,str(side),hashlib.sha256(side.read_bytes()).hexdigest() if side else "",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
     work=root/'jobs'/key
     work.mkdir(parents=True,exist_ok=True)
     os.environ['RD_WORK']=str(work)
-    for name,label in [('asr','2/5  Англи яриаг таньж байна'),('mt','3/5  Монгол хэл рүү орчуулж байна'),('cast','Дүрүүдийг ялгаж байна'),('voice','4/5  Монгол дуу үүсгэж байна'),('mux','5/5  MP4, SRT хадгалж байна')]:
+    for name,label in [('asr','2/5  Яриаг таньж байна'),('mt','3/5  Монгол хэл рүү орчуулж байна'),('cast','Дүрүүдийг ялгаж байна'),('voice','4/5  Монгол дуу үүсгэж байна'),('mux','5/5  MP4, SRT хадгалж байна')]:
         print(label,flush=True)
         run(py,'-I','-X','utf8',__file__,name,src,root,dest)
     print('Дууслаа',dest,flush=True)
@@ -157,7 +160,7 @@ if stage=='asr' and side:
     save(transcript,import_srt(side))
 elif stage=='asr' and not transcript.exists():
     from faster_whisper import WhisperModel
-    asr='small.en' if multi else 'tiny.en'
+    asr='small'
     model=WhisperModel(asr,device='cpu',compute_type='int8',cpu_threads=3,download_root=str(root/'asr'),local_files_only=(root/(asr+'.ok')).exists())
     import numpy as np, imageio_ffmpeg
     rows=[]
@@ -184,8 +187,11 @@ elif stage=='asr' and not transcript.exists():
             for start,end in windows():
                 block=np.array(audio[start:end])
                 if len(block)<1600 or np.max(np.abs(block))<.005:continue
-                segs,_=model.transcribe(block,language='en',beam_size=5,condition_on_previous_text=False,vad_filter=not multi,word_timestamps=multi)
+                segs,info=model.transcribe(block,language=None if lang=='auto' else lang,beam_size=5,condition_on_previous_text=False,vad_filter=not multi,word_timestamps=multi)
+                if lang=='auto' and info.language in languages and info.language_probability>.5:
+                    lang=info.language
                 for s in segs:
+                    if lang=='auto' and info.language in languages:lang=info.language
                     if not s.text.strip() or s.end<=s.start:continue
                     if not multi or not s.words:
                         rows.append([start/16000+s.start,start/16000+s.end,s.text.strip()])
@@ -199,17 +205,23 @@ elif stage=='asr' and not transcript.exists():
                         if t and min(group[-1].end,(end-start)/16000)>group[0].start:rows.append([start/16000+group[0].start,min(end/16000,start/16000+group[-1].end),t])
         finally:
             del audio
-    if not rows: raise ValueError('Англи яриа олдсонгүй.')
+    if not rows: raise ValueError('Яриа олдсонгүй.')
+    if lang not in languages:raise ValueError('Эх хэлийг жагсаалтаас сонгоно уу.')
+    save(work/'language.json',lang)
     save(transcript,rows)
     (root/(asr+'.ok')).touch()
 elif stage=='mt' and side and side.name.endswith('.mn.srt'):
     save(translated,read(transcript))
 elif stage=='mt' and not translated.exists():
     import runpy
-    mt=weights('Nextcloud-AI/madlad400-3b-mt-ct2-int8','aa32bbdeba7880eff2096ec044cb155a340a9400','base-mt',['model.bin','tokenizer.json','shared_vocabulary.json','config.json','tokenizer_config.json','LICENSE*','README.md'],{'model.bin':'77b9fd9ab97c1259d07089b5f854393dad81bc5fb5647d3f9a5d101c94f40daa','tokenizer.json':'a2799ccc696b752ba00c34f58726bfe253a04921ceb6cfc620400f560474790b'})
+    if not side:lang=read(work/'language.json')
+    print('Эх хэл',lang,flush=True)
+    mt=weights('Adom4600/nllb-200-distilled-600M-ct2-int8','45fca03263f41d49e258f2092fef27009a6705fe','nllb600',['model.bin','tokenizer.json','shared_vocabulary.json','config.json'],{'model.bin':'ca46810c99e6bf5f2f4a4caa13321c03ada2d029a157d8fa0ca84afba27ffd2f'})
     rows=read(transcript)
     fn=runpy.run_path(str(APP/'tools/madlad/madlad_worker.py'))['translate_lines']
-    texts=dialogue([r[2] for r in rows],lambda lines:fn(mt,'en','mn',lines,cinema=True))
+    def translate(lines):return fn(mt,languages[lang],'khk_Cyrl',lines,cinema=True)
+    lines=[r[2] for r in rows]
+    texts=dialogue(lines,translate) if lang=='en' else translate(lines)
     if not all(re.search('[А-Яа-яӨөҮүЁё]',x) for x in texts): raise ValueError('Орчуулгын мөрийг шалгана уу.')
     save(translated,[[r[0],r[1],x] for r,x in zip(rows,texts,strict=True)])
 elif stage=='cast' and multi:
