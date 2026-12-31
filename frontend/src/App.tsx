@@ -548,7 +548,7 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
         <LlmProviders selection={cap?.selection} hasOrKey={hasOrKey} onChanged={loadCap} />
         {needsGemma && (
           <>
-            {["", "auto", "madlad"].includes(selv("mt_mode")) ? <>{rowOf("madlad-mn")}{rowOf("madlad-runtime")}</> : <>{selv("mt_mode") === "rainy" && rowOf("rainy-llm")}{rowOf("llama")}</>}
+            {["", "auto", "madlad", "argos"].includes(selv("mt_mode")) ? <>{rowOf("argos-mn")}{rowOf("madlad-runtime")}</> : <>{selv("mt_mode") === "rainy" && rowOf("rainy-llm")}{rowOf("llama")}</>}
             {selv("mt_mode") === "quality" && variantPicker("Gemma-4 QAT + vision", ["gemma", "gemma-q5_0", "gemma-q6_k", "gemma-q8_0"])}
             {selv("mt_mode") === "speed" && rowOf("gemma-e2b")}
             {status.llamaNote && <p className="text-[11px] text-[var(--color-muted)] px-1">{status.llamaNote}</p>}
