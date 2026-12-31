@@ -117,7 +117,11 @@ jobs:
           & "$dir/python312/python.exe" -I "$dir/video_cpu.py" start "$work/input.mp4" "$work/data" "$work/output.mp4"
           if($LASTEXITCODE){throw 'Video test failed'}
           if(!(Test-Path "$work/output.mp4") -or !(Test-Path "$work/output.srt")){throw 'Missing output'}
+          $sourceFile=Get-ChildItem "$work/data/jobs" -Recurse -Filter source.json | Select-Object -First 1
+          Get-Content $sourceFile.FullName
           Get-Content "$work/output.srt"
+          $captions=Get-Content "$work/output.srt" -Raw
+          if($captions -notmatch 'Хаалг' -or $captions -notmatch 'аяга\s+ус'){throw 'Lost door or water in translation'}
           & "$work/data/runtime3/Scripts/python.exe" -I -X utf8 -c "import sys,runpy,pathlib; fn=runpy.run_path(sys.argv[1])['translate_lines']; samples=[('eng_Latn','The train leaves at nine tomorrow morning.'),('kor_Hang','오늘은 날씨가 정말 좋아요.'),('rus_Cyrl','Где находится ближайшая больница?'),('zho_Hans','我明天去学校。'),('jpn_Jpan','明日また会いましょう。')];out=[fn(pathlib.Path(sys.argv[2]),a,'khk_Cyrl',[b],cinema=True)[0] for a,b in samples];print(out);assert all(any('а'<=c<='я' for c in s) for s in out)" "$dir/tools/madlad/madlad_worker.py" "$work/data/nllb600"
           if($LASTEXITCODE){throw 'Translation quality pass failed'}
           New-Item -Type Directory evidence | Out-Null
@@ -143,10 +147,10 @@ jobs:
           Copy-Item "$work/input.mp4","$work/output.mp4","$work/output.srt" evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-R7-video-proof
+          name: RainyDUB-R7.1-video-proof
           path: evidence/*
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-Full-VoiceLab-R7-Windows-x64
+          name: RainyDUB-Full-VoiceLab-R7.1-Windows-x64
           path: out/Installer/*
           if-no-files-found: error

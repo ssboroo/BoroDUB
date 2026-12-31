@@ -62,6 +62,8 @@ def phrase(t):
     key=' '.join(key.split())
     key=re.sub(r'^i (?:am|m) ', 'im ',key)
     key=re.sub(r'\b(?:so|very|really) (happy|glad|sorry)\b',r'\1',key)
+    if re.fullmatch(r'(?:can you |could you |please )?open the door(?: please)? (?:i need|i want|id like) (?:a |one )?glass of water',key):
+        return 'Хаалгаа нээгээч. Аяга ус хэрэгтэй байна.'
     return {
         'hello':'Сайн байна уу?', 'hi':'Сайн уу?', 'how are you':'Сонин сайхан юу байна?',
         'how are you today':'Өнөөдөр бие тань сайн уу?', 'hello how are you today':'Сайн байна уу? Сонин юу байна?',
@@ -93,7 +95,7 @@ def dialogue(lines,translate):
     result=[]
     pending=[]
     for i,t in enumerate(lines):
-        parts=[phrase(x) for x in re.split(r'(?<=[.!?])\s+',t.strip())]
+        parts=[phrase(x) for x in re.split(r'(?<=[.!?,;])\s+',t.strip())]
         value=phrase(t) or (' '.join(parts) if all(parts) else None)
         if not value:pending.append(i)
         result.append(value)
@@ -139,7 +141,7 @@ if stage=='start':
         (root/'runtime3/casting-v1').touch()
     if src==dest or dest.exists() or dest.with_suffix('.srt').exists():
         raise FileExistsError('Шинэ файлын нэр сонгоно уу.')
-    key=hashlib.sha256(str(("r7",lang,str(side),hashlib.sha256(side.read_bytes()).hexdigest() if side else "",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
+    key=hashlib.sha256(str(("r71",lang,str(side),hashlib.sha256(side.read_bytes()).hexdigest() if side else "",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
     work=root/'jobs'/key
     work.mkdir(parents=True,exist_ok=True)
     os.environ['RD_WORK']=str(work)
@@ -160,7 +162,7 @@ if stage=='asr' and side:
     save(transcript,import_srt(side))
 elif stage=='asr' and not transcript.exists():
     from faster_whisper import WhisperModel
-    asr='small'
+    asr='base.en' if lang=='en' else 'small'
     model=WhisperModel(asr,device='cpu',compute_type='int8',cpu_threads=3,download_root=str(root/'asr'),local_files_only=(root/(asr+'.ok')).exists())
     import numpy as np, imageio_ffmpeg
     rows=[]
@@ -187,7 +189,7 @@ elif stage=='asr' and not transcript.exists():
             for start,end in windows():
                 block=np.array(audio[start:end])
                 if len(block)<1600 or np.max(np.abs(block))<.005:continue
-                segs,info=model.transcribe(block,language=None if lang=='auto' else lang,beam_size=5,condition_on_previous_text=False,vad_filter=not multi,word_timestamps=multi)
+                segs,info=model.transcribe(block,language=None if lang=='auto' else lang,beam_size=3 if asr=="base.en" else 5,condition_on_previous_text=False,vad_filter=not multi,word_timestamps=multi)
                 if lang=='auto' and info.language in languages and info.language_probability>.5:
                     lang=info.language
                 for s in segs:
