@@ -139,12 +139,12 @@ pub fn stage(
 
     if crate::models::llm_backend(&paths.models_root, "llm") == crate::models::LlmBackend::Local
         && crate::models::madlad_selected(&crate::models::load_selection(&paths.models_root)) {
-        if rewrite.is_some() { return Err("MADLAD: rewrite is not supported; use a chat model for creative editing.".into()); }
+        if rewrite.is_some() { return Err("Argos: rewrite is not supported; use a chat model for creative editing.".into()); }
         let source = if args.src_lang == "auto" || args.src_lang.is_empty() {
             let build = crate::models::tcpp_build(&paths.models_root);
             let langid = dub_asr::tcpp::helper_path(&paths.models_root, &dub_asr::tcpp::LANGID);
             if !langid.is_file() {
-                return Err("MADLAD: эх хэлээ Англи эсвэл Монгол гэж сонгоно уу (хэл таних загвар суулгаагүй).".into());
+                return Err("Argos: эх хэлээ Англи эсвэл Монгол гэж сонгоно уу (хэл таних загвар суулгаагүй).".into());
             }
             dub_asr::acpp::heard_language(&dub_asr::tcpp::engine_dir(&paths.models_root, build), &langid, vocals16)
                 .map_err(|e| e.localize())?
