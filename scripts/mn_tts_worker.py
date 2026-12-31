@@ -51,8 +51,7 @@ def spoken_mongolian(text):
     text = re.sub(r"-?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]+)?", number, text)
     text = text.replace("₮", " төгрөг").replace("%", " хувь")
     text = re.sub(r"[A-Za-z]+", lambda m: " ".join(LETTERS[c] for c in m[0].upper()), text)
-    text = text.replace("мянга төгрөг", "мянган төгрөг")
-    return " ".join(text.split())
+    return " ".join(text.split()).replace("мянга төгрөг", "мянган төгрөг")
 
 def validate(request):
     engine = request["engine"]
