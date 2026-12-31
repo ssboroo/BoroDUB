@@ -2612,6 +2612,7 @@ fn build_dub_pass(
                     ) {
                     Ok(v) => v,
                     Err(e) if synth_abort(&e) => return Err(e), // движок завис в DLL или отмена — обрыв, не гоняем параллельно
+                    Err(e) if matches!(eng.as_ref(), TtsEngine::Research(_)) => return Err(format!("Mongolian research TTS line {fi}: {e}")),
                     Err(e) => {
                         let cause = if e.starts_with(TOKEN_CAP) { FailureCause::Defect("runaway") } else { FailureCause::Engine };
                         if cause == FailureCause::Engine {
@@ -2668,6 +2669,7 @@ fn build_dub_pass(
                                 ));
                                 break (sm, r);
                             } else {
+                                if matches!(eng.as_ref(), TtsEngine::Research(_)) { return Err(format!("Mongolian research TTS line {fi}: no usable audio")); }
                                 media::trim(&vocals, &raw, s.start, s.end, 24_000)?;
                                 kept_original = true;
                                 emit(progress, "tts", &t!(
