@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/benchmark_mongolian_mt.py', 'scripts/madlad_worker.py', '.github/workflows/mongolian-mt-benchmark.yml']
+    paths: ['scripts/benchmark_mongolian_mt.py', 'scripts/madlad_worker.py', 'scripts/argos_worker.py', '.github/workflows/mongolian-mt-benchmark.yml']
 permissions:
   contents: read
 jobs:
