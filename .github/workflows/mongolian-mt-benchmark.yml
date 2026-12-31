@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [argos, madlad, madlad-base]
+        model: [argos, nllb, madlad]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -20,6 +20,9 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install ctranslate2==4.9.5 sentencepiece==0.2.3 tokenizers==0.22.1
+      - name: Install NLLB tokenizer dependencies
+        if: matrix.model == 'nllb'
+        run: pip install transformers==4.57.3 huggingface_hub
       - name: Run actual offline CPU dialogue inference
         run: python scripts/benchmark_mongolian_mt.py ${{ matrix.model }} --out result-${{ matrix.model }}.json
       - uses: actions/upload-artifact@v4
