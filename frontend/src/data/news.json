@@ -1,5 +1,27 @@
 [
   {
+    "id": "rainydub-4-7-0",
+    "date": "2027-01-01",
+    "title": {
+      "mn": "RainyDUB 4.7.0 — үнэгүй хувилбар",
+      "en": "RainyDUB 4.7.0 — free edition",
+      "ru": "RainyDUB 4.7.0 — бесплатная версия",
+      "zh": "RainyDUB 4.7.0 — 免费版",
+      "es": "RainyDUB 4.7.0 — edición gratuita",
+      "fr": "RainyDUB 4.7.0 — édition gratuite",
+      "pt": "RainyDUB 4.7.0 — edição gratuita"
+    },
+    "body": {
+      "mn": "Арилжааны бус хэрэглээнд идэвхжүүлэлтгүй. Монгол дуут гурван туршилтын загварыг тусад нь суулгаж болно.",
+      "en": "No activation for noncommercial use; three optional Mongolian research voices.",
+      "ru": "Без активации для некоммерческого использования; три дополнительных монгольских исследовательских голоса.",
+      "zh": "非商业用途无需激活，可另行安装三种蒙古语研究语音。",
+      "es": "Sin activación para uso no comercial; tres voces mongolas de investigación opcionales.",
+      "fr": "Sans activation pour un usage non commercial ; trois voix mongoles de recherche en option.",
+      "pt": "Sem ativação para uso não comercial; três vozes mongóis de pesquisa opcionais."
+    }
+  },
+  {
     "id": "rainydub-4-6-3",
     "date": "2026-12-30",
     "title": {
