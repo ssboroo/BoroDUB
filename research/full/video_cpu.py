@@ -50,7 +50,7 @@ if stage=='start':
         (root/'runtime3/expressive-v1').touch()
     if src==dest or dest.exists() or dest.with_suffix('.srt').exists():
         raise FileExistsError('Шинэ файлын нэр сонгоно уу.')
-    key=hashlib.sha256(str(("r4",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
+    key=hashlib.sha256(str(("r4b",mode,str(src.resolve()),src.stat().st_size,src.stat().st_mtime_ns)).encode()).hexdigest()[:24]
     work=root/'jobs'/key
     work.mkdir(parents=True,exist_ok=True)
     os.environ['RD_WORK']=str(work)
@@ -68,7 +68,8 @@ transcript=work/'source.json'
 translated=work/'mn.json'
 if stage=='asr' and not transcript.exists():
     from faster_whisper import WhisperModel
-    model=WhisperModel('tiny.en',device='cpu',compute_type='int8',cpu_threads=3,download_root=str(root/'asr'),local_files_only=(root/'asr.ok').exists())
+    asr='base.en' if multi else 'tiny.en'
+    model=WhisperModel(asr,device='cpu',compute_type='int8',cpu_threads=3,download_root=str(root/'asr'),local_files_only=(root/(asr+'.ok')).exists())
     import numpy as np, imageio_ffmpeg
     rows=[]
     with tempfile.TemporaryDirectory(dir=work) as folder:
@@ -76,9 +77,25 @@ if stage=='asr' and not transcript.exists():
         run(imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-i',src,'-map','0:a:0','-ac','1','-ar','16000','-f','f32le',pcm)
         audio=np.memmap(pcm,dtype='<f4',mode='r')
         try:
-            for start in range(0,len(audio),16000*120):
-                block=np.array(audio[start:start+16000*120])
-                segs,_=model.transcribe(block,language='en',beam_size=3,condition_on_previous_text=False,vad_filter=True,word_timestamps=multi)
+            def windows():
+                for offset in range(0,len(audio),16000*120):
+                    end=min(len(audio),offset+16000*120)
+                    prev=offset
+                    if multi:
+                        frames=audio[offset:offset+((end-offset)//320)*320].reshape(-1,320)
+                        quiet=np.sqrt(np.mean(frames**2,axis=1))<.005
+                        edges=np.diff(np.r_[0,quiet.astype(int),0])
+                        for l,r in zip(np.flatnonzero(edges==1),np.flatnonzero(edges==-1)):
+                            if r-l>=22 and l>0 and r<len(frames):
+                                mid=offset+int(l+r)*160
+                                if mid-prev>=16000:
+                                    yield prev,mid
+                                    prev=mid
+                    yield prev,end
+            for start,end in windows():
+                block=np.array(audio[start:end])
+                if len(block)<1600 or np.max(np.abs(block))<.005:continue
+                segs,_=model.transcribe(block,language='en',beam_size=3,condition_on_previous_text=False,vad_filter=not multi,word_timestamps=multi)
                 for s in segs:
                     if not s.text.strip() or s.end<=s.start:continue
                     if not multi or not s.words:
@@ -86,16 +103,16 @@ if stage=='asr' and not transcript.exists():
                         continue
                     groups=[]
                     for w in s.words:
-                        if not groups or w.start-groups[-1][-1].end>=.55:groups.append([])
+                        if not groups or w.start-groups[-1][-1].end>=.55 or (groups[-1][-1].word.rstrip().endswith(('?', '!')) and w.start-groups[-1][0].start>=1.0):groups.append([])
                         groups[-1].append(w)
                     for group in groups:
                         t=''.join(w.word for w in group).strip()
-                        if t and group[-1].end>group[0].start:rows.append([start/16000+group[0].start,start/16000+group[-1].end,t])
+                        if t and min(group[-1].end,(end-start)/16000)>group[0].start:rows.append([start/16000+group[0].start,min(end/16000,start/16000+group[-1].end),t])
         finally:
             del audio
     if not rows: raise ValueError('Англи яриа олдсонгүй.')
     save(transcript,rows)
-    (root/'asr.ok').touch()
+    (root/(asr+'.ok')).touch()
 elif stage=='mt' and not translated.exists():
     import runpy
     mt=weights('Nextcloud-AI/madlad400-3b-mt-ct2-int8','aa32bbdeba7880eff2096ec044cb155a340a9400','base-mt',['model.bin','tokenizer.json','shared_vocabulary.json','config.json','tokenizer_config.json','LICENSE*','README.md'],{'model.bin':'77b9fd9ab97c1259d07089b5f854393dad81bc5fb5647d3f9a5d101c94f40daa','tokenizer.json':'a2799ccc696b752ba00c34f58726bfe253a04921ceb6cfc620400f560474790b'})

@@ -117,10 +117,10 @@ jobs:
           Copy-Item "$work/input.mp4","$work/output.mp4","$work/output.srt" evidence
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-R4-video-proof
+          name: RainyDUB-R4b-video-proof
           path: evidence/*
       - uses: actions/upload-artifact@v4
         with:
-          name: RainyDUB-Full-VoiceLab-R4-Windows-x64
+          name: RainyDUB-Full-VoiceLab-R4b-Windows-x64
           path: out/Installer/*
           if-no-files-found: error
