@@ -1,3 +1,10 @@
+## Unreleased
+
+### Fixed
+
+- **Live dubbing progress:** Show the real MADLAD segment count and stage percentage, detailed engine messages, and a visible recent activity panel. Clear stale progress between jobs.
+- **Voice model selection:** Respect the selected voice engine and Higgs quantization independently of the translation mode.
+
 ## 2026-12-31 — 4.6.7
 
 - Smart Hybrid Engine: Auto, Quality (12B) and Speed (E2B) modes, automatic live GPU/host memory budgeting, Windows commit headroom, llama.cpp tensor-aware fit and mmap.
