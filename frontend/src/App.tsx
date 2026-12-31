@@ -131,7 +131,7 @@ const activeVariantId = (ids: string[], sel: Selection): string | undefined =>
 
 type VariantI18n = Record<string, { label: "asrVariant.int8" | "asrVariant.ultraInt8" | "ttsVariant.drama3" | "ttsVariant.qwen" | "ttsVariant.qwenQ8" | "ttsVariant.supertonic" | "ttsVariant.audio8"; hint: "asrVariant.int8Hint" | "asrVariant.ultraInt8Hint" | "ttsVariant.drama3Hint" | "ttsVariant.qwenHint" | "ttsVariant.supertonicHint" | "ttsVariant.audio8Hint" }>;
 // Drama 3 — второй движок озвучки в том же слоте tts, что и кванты Higgs: выбирается из того же списка.
-const MN_RESEARCH_VOICES = [{id: "omnivoice", name: "OmniVoice 0.6B"}, {id: "omnivoice-khalkha", name: "OmniVoice Khalkha LoRA"}, {id: "kitten-mn", name: "Kitten Teacher MN"}];
+const MN_RESEARCH_VOICES = [{id: "omnivoice", label: "ttsVariant.omniVoice"}, {id: "omnivoice-khalkha", label: "ttsVariant.omniKhalkha"}, {id: "kitten-mn", label: "ttsVariant.kittenTeacher"}] as const;
 const TTS_IDS = ["higgs-q4_k_m", "higgs-q6_k", "higgs", "qwen3-tts", "supertonic3", "audio8", "qwen3-tts-q8_0", "drama3"];
 const TTS_VARIANT_I18N: VariantI18n = {
   drama3: { label: "ttsVariant.drama3", hint: "ttsVariant.drama3Hint" },
@@ -472,7 +472,7 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
                 api.setSelection("tts", value || "q4_k_m").then(() => { loadCap(); return refreshStatus(); }).catch(setupErr);
               }}>
                 <option value="">{t("ttsVariant.mnStandard")}</option>
-                {MN_RESEARCH_VOICES.map((voice) => <option value={voice.id} key={voice.id}>{voice.name}</option>)}
+                {MN_RESEARCH_VOICES.map((voice) => <option value={voice.id} key={voice.id}>{t(voice.label)}</option>)}
               </select>
               <p className="text-xs text-[var(--color-muted)]">{t("ttsVariant.mnResearchHint")}</p>
               {researchVoice && researchVoice.id !== "omnivoice-khalkha" && <label className="flex gap-2 items-start text-xs">
