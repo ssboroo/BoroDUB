@@ -1,4 +1,12 @@
-## Unreleased
+## 2027-01-01 — 4.7.0 (noncommercial evaluation)
+
+### Added
+
+- **Mongolian research voice engines:** Optional offline OmniVoice, Khalkha LoRA and Kitten Teacher adapters, setup script and independent device settings. Voice quality requires end-to-end evaluation.
+
+### Changed
+
+- **Free edition:** No device-bound activation or purchase requirement. Model licenses remain separate; commercial use of restricted weights is not permitted.
 
 ### Fixed
 
