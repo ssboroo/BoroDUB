@@ -62,8 +62,19 @@ translated=work/'mn.json'
 if stage=='asr' and not transcript.exists():
     from faster_whisper import WhisperModel
     model=WhisperModel('tiny.en',device='cpu',compute_type='int8',cpu_threads=3,download_root=str(root/'asr'),local_files_only=(root/'asr.ok').exists())
-    segs,_=model.transcribe(str(src),language='en',beam_size=3,condition_on_previous_text=False,vad_filter=True)
-    rows=[[s.start,s.end,s.text.strip()] for s in segs if s.text.strip() and s.end>s.start]
+    import numpy as np, imageio_ffmpeg
+    rows=[]
+    with tempfile.TemporaryDirectory(dir=work) as folder:
+        pcm=Path(folder)/'audio.raw'
+        run(imageio_ffmpeg.get_ffmpeg_exe(),'-loglevel','error','-i',src,'-map','0:a:0','-ac','1','-ar','16000','-f','f32le',pcm)
+        audio=np.memmap(pcm,dtype='<f4',mode='r')
+        try:
+            for start in range(0,len(audio),16000*120):
+                block=np.array(audio[start:start+16000*120])
+                segs,_=model.transcribe(block,language='en',beam_size=3,condition_on_previous_text=False,vad_filter=True)
+                rows.extend([start/16000+s.start,start/16000+s.end,s.text.strip()] for s in segs if s.text.strip() and s.end>s.start)
+        finally:
+            del audio
     if not rows: raise ValueError('Англи яриа олдсонгүй.')
     save(transcript,rows)
     (root/'asr.ok').touch()
