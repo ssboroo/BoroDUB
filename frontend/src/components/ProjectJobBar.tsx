@@ -45,12 +45,12 @@ function JobRow({ id, kind, live }: { id: string; kind: JobKind; live: Live }) {
   }
 
   const step = live.stage ? STAGE_TO_STEPKEY[live.stage] : undefined;
-  const detail = live.ahead != null ? t("jobs.queuedAhead", { n: live.ahead }) : step ? t(`analyze.${step}`) : live.msg;
+  const detail = live.ahead != null ? t("jobs.queuedAhead", { n: live.ahead }) : [step ? t(`analyze.${step}`) : "", live.msg].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" · ");
   return (
     <div className={`${ROW} border-[var(--color-border)] bg-[var(--color-surface)]/95`}>
       <Loader2 size={13} className="animate-spin text-[var(--color-accent)] shrink-0" />
       <span className="font-medium shrink-0">{t(`jobs.kind.${kind}`)}</span>
-      <span className="min-w-0 truncate text-[var(--color-muted)]">{detail}</span>
+      <span className="min-w-0 break-words text-[var(--color-muted)]" title={detail}>{detail}</span>
       {error && <span className="min-w-0 truncate mono text-[11px] text-[var(--color-warn)]" title={error}>{error}</span>}
       <button onClick={cancel} disabled={pending}
         className="ml-1 shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[var(--color-border)] text-[var(--color-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-warn)] disabled:opacity-50 transition-colors">
