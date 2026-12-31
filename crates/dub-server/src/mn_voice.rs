@@ -55,7 +55,7 @@ impl Voice {
         let output = tmp.path().join("voice.wav");
         let log = tmp.path().join("worker.log");
         let seed = serde_json::from_str::<serde_json::Value>(opts).ok()
-            .and_then(|v| v.get("seed").and_then(|v| v.as_u64())).unwrap_or(0);
+            .and_then(|v| v.get("seed").and_then(|v| v.as_u64())).unwrap_or_else(|| uuid::Uuid::new_v4().as_u64_pair().0);
         let request = serde_json::json!({"engine":self.engine, "lang":lang, "text":text,
             "ref_audio":reference, "ref_text":ref_text.unwrap_or(""), "seed":seed,
             "device":self.device, "consent":self.consent});
