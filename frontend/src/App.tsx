@@ -699,7 +699,7 @@ function StatusBar() {
   const [open, setOpen] = useState(false);
   const last = activities[activities.length - 1];
   const busy = rendering || progress.pct != null || (!!progress.stage && !["", "done", "error"].includes(progress.stage));
-  const text = busy ? (stageLabel(progress.stage, t, jobSteps) || progress.msg || (last ? words(last) : "") || t("status.working")) : (last ? words(last) : t(firstRun ? "status.setupNeeded" : "status.idle"));
+  const text = busy ? (progress.msg || stageLabel(progress.stage, t, jobSteps) || (last ? words(last) : "") || t("status.working")) : (last ? words(last) : t(firstRun ? "status.setupNeeded" : "status.idle"));
   const errored = !busy && last?.kind === "error";
   const fmt = (ms: number) => new Date(ms).toLocaleTimeString();
   return (
@@ -1749,7 +1749,9 @@ function stageLabel(stage: string | undefined, t: TFunction<"t">, allowed?: stri
 
 function AnalyzeProgress() {
   const { t } = useTranslation();
-  const { progress, audioOnly, jobSteps, resumedStages, queuedAhead } = useStore();
+  const { progress, audioOnly, jobSteps, resumedStages, queuedAhead, activities } = useStore();
+  const startAt = useRef(Date.now());
+  const recent = activities.filter((a) => a.t >= startAt.current).slice(-20);
   // Показываем только шаги текущей джобы (jobSteps из run()); null (открытие по ?pid и т.п.) = все.
   const STEPS = jobSteps ? ANALYZE_STEPS.filter((stp) => jobSteps.includes(stp.key)) : ANALYZE_STEPS;
   const matched = STEPS.findIndex((stp) => stp.stages.includes(progress.stage));
@@ -1761,11 +1763,12 @@ function AnalyzeProgress() {
   const dl = progress.stage === "download";
   const pct = progress.pct;
   return (
-    <div className="flex-1 grid place-items-center px-6">
-      <div className="w-full max-w-sm">
+    <div className="flex-1 min-h-0 overflow-y-auto grid place-items-center px-6 py-6">
+      <div className="w-full max-w-4xl rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5 sm:p-8">
         <div className="text-center text-lg font-semibold">{audioOnly ? t("analyze.titleAudio") : t("analyze.title")}</div>
         {dl && <div className="mt-1 text-center text-[12px] text-[var(--color-muted)]">{t("analyze.firstRunNote")}</div>}
-        <div className="mt-6 space-y-2.5">
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
+        <div className="space-y-2.5">
           {STEPS.map((stp, i) => {
             const done = cur > i, active = cur === i;
             return (
@@ -1775,17 +1778,29 @@ function AnalyzeProgress() {
                 </span>
                 <span className={`text-sm ${active ? "text-[var(--color-text)] font-medium" : done ? "text-[var(--color-muted)]" : "text-[var(--color-muted)]/45"}`}>{t(`analyze.${stp.key}`)}</span>
                 {stp.stages.some((st) => resumedStages.includes(st)) && <span className="ml-auto text-[10px] uppercase tracking-wider text-[var(--color-accent-2)]">{t("jobs.fromCache")}</span>}
-                {active && dl && pct != null && <span className="ml-auto mono text-[11px] text-[var(--color-accent)]">{Math.round(pct)}%</span>}
+                {active && pct != null && <span className="ml-auto mono text-[11px] text-[var(--color-accent)]">{Math.round(pct)}%</span>}
               </div>
             );
           })}
         </div>
         <div className="mt-5 h-1.5 w-full rounded-full bg-[var(--color-surface-2)] overflow-hidden">
-          {dl && pct != null
+          {pct != null
             ? <div className="h-full rounded-full bg-[var(--color-accent)] transition-[width] duration-300" style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} />
             : <div className="h-full w-1/3 rounded-full bg-[var(--color-accent)] animate-pulse" />}
         </div>
-        <div className="mt-2 min-h-4 text-center mono text-[12px] text-[var(--color-muted)] break-words">{queuedAhead != null ? t("jobs.queuedAhead", { n: queuedAhead }) : stageLabel(progress.stage, t, jobSteps) || progress.msg}</div>
+        <div className="mt-2 min-h-4 text-center mono text-[12px] text-[var(--color-muted)] break-words" role="status">{queuedAhead != null ? t("jobs.queuedAhead", { n: queuedAhead }) : [stageLabel(progress.stage, t, jobSteps), progress.msg].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(" · ")}</div>
+        </div>
+        <div className="min-w-0 rounded-lg border border-[var(--color-border)] p-3">
+          <div className="mb-2 text-sm font-medium">{t("status.log")}</div>
+          <div className="max-h-64 min-h-20 overflow-y-auto space-y-2" role="log" aria-label={t("status.log")}>
+            {[...recent].reverse().map((a, i) => <div key={a.t + "-" + i} className="flex items-start gap-2 text-xs">
+              <span className="shrink-0 mono text-[var(--color-muted)]">{new Date(a.t).toLocaleTimeString()}</span>
+              <span className={a.kind === "error" ? "min-w-0 break-words text-[var(--color-warn)]" : "min-w-0 break-words"}>{a.text}</span>
+            </div>)}
+            {!recent.length && <span className="text-xs text-[var(--color-muted)]">—</span>}
+          </div>
+        </div>
+        </div>
         <JobFailurePanel />
         <CancelJobButton />
       </div>
