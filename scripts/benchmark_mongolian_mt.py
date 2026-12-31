@@ -3,6 +3,7 @@ import argparse, hashlib, json, re, time, urllib.request, zipfile, tempfile, pat
 import ctranslate2, sentencepiece
 from tokenizers import Tokenizer
 from madlad_worker import translate_lines
+from argos_worker import prepare as prepare_argos, translate_lines as argos_translate
 
 CASES = [
  ("Hello, how are you today?", "Сайн байна уу, өнөөдөр та яаж байна?", [r"сайн|мэнд",r"өнөөдөр|өдөр"]),
@@ -30,14 +31,7 @@ def main():
     with tempfile.TemporaryDirectory() as td:
         root=pathlib.Path(td); started=time.monotonic()
         if args.model=="argos":
-            archive=root/"en-mn.argosmodel"
-            fetch("https://huggingface.co/Tsengel-mn/argos-mongolian/resolve/2e486eae3d28c034e809ba4a3a3a327a92a9d98e/en-mn-fp16.argosmodel",archive,"cca076db2f9b18a9500bb62ad3d239c513230c6bd95f5442200f0bbea10b65e2")
-            with zipfile.ZipFile(archive) as z: z.extractall(root)
-            folder=root/"translate-en_mn-1_0"; model=folder/"model"
-            sp=sentencepiece.SentencePieceProcessor(model_file=str(folder/"sentencepiece.model"))
-            encode=lambda text: sp.encode(text,out_type=str)
-            decode=lambda tokens: sp.decode(tokens)
-            compute="float32"
+            prepare_argos(root,"en","mn",True)
         else:
             prefix="https://huggingface.co/Tsengel-mn/madlad400-3b-mongolian-ct2-int8/resolve/e6e058a4f055788c03154bd1d9af79e0de3fae62/" if args.model=="madlad" else "https://huggingface.co/Nextcloud-AI/madlad400-3b-mt-ct2-int8/resolve/aa32bbdeba7880eff2096ec044cb155a340a9400/"
             hashes={"model.bin":"de0d8323dd193054e14e2126fd937411a32508e5a23b29e064d3b8cd0e5f0726","tokenizer.json":"6dfcabdc5984bd1d2eca11f40607e52d95fb629e2cf182a365ac787ffadfa35e"}
@@ -52,10 +46,9 @@ def main():
             start=time.monotonic()
             outputs=translate_lines(model,"en","mn",[text for text,_,_ in CASES])
         else:
-            tr=ctranslate2.Translator(str(model),device="cpu",compute_type=compute,intra_threads=4)
-            load_s=time.monotonic()-load_start
+            load_s=None
             start=time.monotonic()
-            outputs=[decode(x.hypotheses[0]) for x in tr.translate_batch([encode(text) for text,_,_ in CASES],beam_size=4,max_decoding_length=128)]
+            outputs=argos_translate(root,"en","mn",[text for text,_,_ in CASES],allow_download=False)
         rows=[]
         for (text,reference,checks),out in zip(CASES,outputs):
             output=out; ok=all(re.search(p,output,re.I) for p in checks)
