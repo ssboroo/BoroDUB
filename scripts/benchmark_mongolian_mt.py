@@ -53,14 +53,13 @@ def main():
             start=time.monotonic()
             outputs=translate_lines(model,"en","mn",[text for text,_,_ in CASES])
         elif args.model=="nllb":
-            from transformers import NllbTokenizerFast
-            tokenizer=NllbTokenizerFast.from_pretrained(str(root),src_lang="eng_Latn",local_files_only=True)
+            tokenizer=Tokenizer.from_file(str(root/"tokenizer.json"))
             translator=ctranslate2.Translator(str(root),device="cpu",compute_type="int8",intra_threads=4)
             load_s=time.monotonic()-load_start
             start=time.monotonic()
-            inputs=[tokenizer.convert_ids_to_tokens(tokenizer.encode(text)) for text,_,_ in CASES]
+            inputs=[["eng_Latn"]+tokenizer.encode(text,add_special_tokens=False).tokens+["</s>"] for text,_,_ in CASES]
             rows=translator.translate_batch(inputs, target_prefix=[["khk_Cyrl"] for _ in inputs],beam_size=4,max_decoding_length=256)
-            outputs=[tokenizer.decode(tokenizer.convert_tokens_to_ids(row.hypotheses[0][1:]),skip_special_tokens=True) for row in rows]
+            outputs=[tokenizer.decode([tokenizer.token_to_id(t) for t in row.hypotheses[0] if t not in {"khk_Cyrl","</s>","<s>"}],skip_special_tokens=True) for row in rows]
         else:
             load_s=None
             start=time.monotonic()
