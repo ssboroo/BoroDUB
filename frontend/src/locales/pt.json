@@ -903,6 +903,10 @@
     "ultraInt8Hint": "Versão do modelo base ajustada pela Moondream, quantizada: menos erros de reconhecimento, os mesmos 25 idiomas · Q8_0 ~0,7 GB"
   },
   "ttsVariant": {
+    "mnResearch": "Vozes mongóis de pesquisa",
+    "mnStandard": "Motores padrão",
+    "mnResearchHint": "Apenas uso não comercial. Instale primeiro o ambiente offline: tools/mn-tts/install.ps1. Khalkha LoRA tem uma voz masculina fixa. Escreva números e siglas latinas em mongol.",
+    "mnConsent": "Tenho permissão para usar todas as vozes de referência deste projeto.",
     "drama3": "Drama 3",
     "drama3Hint": "Um segundo motor de voz (Fish Audio), para placas de vídeo a partir de 6 GB; abaixo de 24 GB precisa de 32 GB de RAM · ~21 GB",
     "qwen": "Qwen3-TTS",
