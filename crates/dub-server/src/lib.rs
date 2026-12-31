@@ -1026,6 +1026,9 @@ fn ensure_job_components(
     // install updated from 4.4 has the former Higgs library, not the server); a program named by
     // DUB_STUDIO_AUDIOCPP_SERVER is taken as it is.
     let tts = models::resolve_tts(models_root, &sel).1;
+    if voicing && !models::cloud_tts_on(models_root) && mn_voice::is_engine(&tts) {
+        mn_voice::Voice::load(repo_root, models_root, &tts, "mn")?;
+    }
     let higgs_voice = voicing
         && !models::cloud_tts_on(models_root)
         && tts != models::DRAMA_TTS
