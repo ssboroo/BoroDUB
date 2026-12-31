@@ -49,6 +49,7 @@ mod localize;
 mod mcp;
 mod media;
 mod madlad;
+mod mn_voice;
 mod models;
 mod ocr;
 mod openrouter;
@@ -1030,6 +1031,7 @@ fn ensure_job_components(
         && tts != models::DRAMA_TTS
         && tts != models::SUPERTONIC_TTS
         && tts != models::AUDIO8_TTS
+        && !mn_voice::is_engine(&tts)
         && models::qwen_quant(&tts).is_none();
     let mut server_needs: Vec<&str> = Vec::new();
     if asr_whisper && !models::openrouter_asr_on(models_root) {
