@@ -3012,6 +3012,14 @@ async fn export_lang_enqueue(st: &AppState, pid: &str, args: &Value,
         let text = std::fs::read_to_string(&pj).map_err(|e| e.to_string())?;
         let mut p = Project::from_json(&text).map_err(|e| e.to_string())?;
         if !translated {
+            if models::madlad_selected(&models::load_selection(&models_root_xl))
+                && models::llm_backend(&models_root_xl, "llm") == models::LlmBackend::Local {
+                let (rows, titles) = crate::madlad::editor_rows(&repo_root_xl, &models_root_xl, &dst_for_job, &p, &lang_c, &|event| progress(event))?;
+                p.tgt_lang = lang_c.clone();
+                for (s, text) in p.segments.iter_mut().zip(rows) { s.tgt_text = text; s.dirty = true; }
+                for (ti, text) in p.captions.titles.iter_mut().zip(titles) { ti.tgt = text; }
+                p.glossary_fp = glossary_api::fingerprint(&p.glossary, &lang_c);
+            } else {
             p.tgt_lang = lang_c.clone();
             let spoken = matches!(p.mode.as_str(), "dub" | "voiceover");
             progress(json!({ "type": "progress", "stage": "translate",
@@ -3086,6 +3094,7 @@ async fn export_lang_enqueue(st: &AppState, pid: &str, args: &Value,
                 }
             }
             drop(prov); // освободить VRAM перед TTS/рендером (облако — no-op)
+            }
             if let Some(now) = glossary_api::on_disk(&dst_for_job)? {
                 p.glossary = now;
             }
@@ -3169,18 +3178,6 @@ async fn retranslate_enqueue(st: &AppState, pid: &str, args: &Value,
         let spoken = matches!(mode.as_str(), "dub" | "voiceover");
         progress(json!({ "type": "progress", "stage": "translate",
             "msg": t!("translate-lines-to", count = p.segments.len(), lang = lang_c.clone()) }));
-        let (mt_model, _) = models::resolve_mt(&models_root_xl, &models::load_selection(&models_root_xl));
-        let prov = crate::llm_provider::open_text_hybrid(
-            &crate::llm_provider::LlmOpen {
-                llama_bin: &llama_bin,
-                mt_model: &mt_model,
-                mmproj: std::path::Path::new(""),
-                models_root: &models_root_xl,
-            },
-            &repo_root_xl, &|ev| progress(ev),
-        )
-        .map_err(|e| t!("translate-no-llm", error = e))?;
-        let client = prov.client();
         // src_text -> Lx (тайминги/спикеры/раскладка остаются от транскрипта). Вручную добавленные фразы
         // (пустой src_text) переводим из текущего tgt_text (как в export_lang).
         let input = |s: &dub_core::Segment| -> (String, String) {
@@ -3200,6 +3197,26 @@ async fn retranslate_enqueue(st: &AppState, pid: &str, args: &Value,
                 seg
             })
             .collect();
+        let titles: Vec<String> = p.captions.titles.iter().map(|ti| ti.text.clone()).collect();
+        let mut title_tgts: Vec<String> = Vec::new();
+        if models::madlad_selected(&models::load_selection(&models_root_xl))
+            && models::llm_backend(&models_root_xl, "llm") == models::LlmBackend::Local {
+            let (rows, titles_out) = crate::madlad::editor_rows(&repo_root_xl, &models_root_xl, &dir_for_job, &p, &lang_c, &|event| progress(event))?;
+            for (sg, translated) in segs.iter_mut().zip(rows) { sg.tgt = translated; }
+            title_tgts = titles_out;
+        } else {
+        let (mt_model, _) = models::resolve_mt(&models_root_xl, &models::load_selection(&models_root_xl));
+        let prov = crate::llm_provider::open_text_hybrid(
+            &crate::llm_provider::LlmOpen {
+                llama_bin: &llama_bin,
+                mt_model: &mt_model,
+                mmproj: std::path::Path::new(""),
+                models_root: &models_root_xl,
+            },
+            &repo_root_xl, &|ev| progress(ev),
+        )
+        .map_err(|e| t!("translate-no-llm", error = e))?;
+        let client = prov.client();
         let contract = dub_translate::Contract::for_client(client);
         let opts = FlatOpts { src: "auto", tgt: &lang_c, spoken, style: &p.audio.translate_style, glossary: &p.glossary, contract: &contract, checks,
         };
@@ -3215,8 +3232,6 @@ async fn retranslate_enqueue(st: &AppState, pid: &str, args: &Value,
             );
         }
         // Титры: text -> Lx (позиции/стиль остаются).
-        let titles: Vec<String> = p.captions.titles.iter().map(|ti| ti.text.clone()).collect();
-        let mut title_tgts: Vec<String> = Vec::new();
         if !titles.is_empty() {
             let mut tsegs: Vec<Seg> = titles.iter().map(|text| Seg::new(text.clone(), 0)).collect();
             let topts = FlatOpts { src: "auto", tgt: &lang_c, spoken: false, style: &p.audio.translate_style, glossary: &[], contract: &contract, checks: dub_translate::TextChecks::default(),
@@ -3228,6 +3243,7 @@ async fn retranslate_enqueue(st: &AppState, pid: &str, args: &Value,
             title_tgts = tsegs.into_iter().map(|sg| sg.tgt).collect();
         }
         drop(prov);
+        }
         // Перевод шёл минутами: правки, сделанные за это время, остаются, а перевод ложится, только пока
         // реплики и титры те же, что переводились.
         let _held = project_writes();
