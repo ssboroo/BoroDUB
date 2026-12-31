@@ -1,6 +1,8 @@
 """English video -> Mongolian MP4/SRT. Each model runs in its own process."""
 import sys, os, json, subprocess, wave, hashlib, re, shutil, tempfile
 from pathlib import Path
+for stream in (sys.stdout,sys.stderr):
+    if stream is not None: stream.reconfigure(encoding='utf-8',errors='replace')
 APP=Path(__file__).resolve().parent
 stage,source,base,out=sys.argv[1:]
 src,root,dest=map(Path,(source,base,out))
@@ -34,10 +36,10 @@ def weights(repo,rev,folder,patterns,digests):
 if stage=='start':
     print('1/5  CPU горимыг бэлдэж байна',flush=True)
     if not (root/'runtime3/ready3').exists() or not py.exists():
-        run(sys.executable,'-I','-m','venv',root/'runtime3')
-        run(py,'-I','-m','pip','install','--disable-pip-version-check','--quiet','--retries','5','torch==2.8.0','--index-url','https://download.pytorch.org/whl/cpu')
-        run(py,'-I','-m','pip','install','--disable-pip-version-check','--quiet','--retries','5','faster-whisper==1.2.1','transformers==4.57.6','huggingface_hub==0.36.0','tokenizers==0.22.1','numpy==2.2.6','imageio-ffmpeg==0.6.0','ctranslate2==4.9.5')
-        run(py,'-I','-c','import torch,transformers,faster_whisper,imageio_ffmpeg')
+        run(sys.executable,'-I','-X','utf8','-m','venv',root/'runtime3')
+        run(py,'-I','-X','utf8','-m','pip','install','--disable-pip-version-check','--quiet','--retries','5','torch==2.8.0','--index-url','https://download.pytorch.org/whl/cpu')
+        run(py,'-I','-X','utf8','-m','pip','install','--disable-pip-version-check','--quiet','--retries','5','faster-whisper==1.2.1','transformers==4.57.6','huggingface_hub==0.36.0','tokenizers==0.22.1','numpy==2.2.6','imageio-ffmpeg==0.6.0','ctranslate2==4.9.5')
+        run(py,'-I','-X','utf8','-c','import torch,transformers,faster_whisper,imageio_ffmpeg')
         (root/'runtime3/ready3').touch()
     if src==dest or dest.exists() or dest.with_suffix('.srt').exists():
         raise FileExistsError('Шинэ файлын нэр сонгоно уу.')
@@ -47,7 +49,7 @@ if stage=='start':
     os.environ['RD_WORK']=str(work)
     for name,label in [('asr','2/5  Англи яриаг таньж байна'),('mt','3/5  Монгол хэл рүү орчуулж байна'),('voice','4/5  Монгол дуу үүсгэж байна'),('mux','5/5  MP4, SRT хадгалж байна')]:
         print(label,flush=True)
-        run(py,'-I',__file__,name,src,root,dest)
+        run(py,'-I','-X','utf8',__file__,name,src,root,dest)
     print('Дууслаа',dest,flush=True)
     sys.exit(0)
 if stage=='sample':
