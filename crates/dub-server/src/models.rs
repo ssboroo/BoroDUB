@@ -136,7 +136,8 @@ pub fn component_selection(id: &str) -> Vec<(&'static str, String)> {
         "parakeet" => vec![("asr_engine", "parakeet".into()), ("asr", "int8".into())],
         "parakeet-ultra" => vec![("asr_engine", "parakeet".into()), ("asr", "ultra-int8".into())],
         "crisperwhisper-turbo" => vec![("asr_engine", "whisper".into())],
-        "madlad-mn" => vec![("mt_mode", "madlad".into())],
+        "argos-mn" => vec![("mt_mode", "argos".into())],
+        "madlad-mn" => vec![("mt_mode", "argos".into())],
         "rainy-llm" => vec![("mt_mode", "rainy".into())],
         "gemma" => vec![("mt", "q4_0".into()), ("mt_mode", "quality".into())],
         "gemma-e2b" => vec![("mt", "e2b".into()), ("mt_mode", "speed".into())],
@@ -211,7 +212,7 @@ pub fn is_selection_key(key: &str) -> bool {
 pub fn is_selection_value(key: &str, value: &str) -> bool {
     match key {
         "mn_voice_consent" => matches!(value, "0" | "1"),
-        "mt_mode" => matches!(value, "auto" | "quality" | "speed" | "rainy" | "madlad"),
+        "mt_mode" => matches!(value, "auto" | "quality" | "speed" | "rainy" | "madlad" | "argos"),
         "llm_provider" | "vision_provider" => LlmBackend::parse(value).is_some(),
         "tts_provider" => matches!(value, "local" | "openrouter" | "google"),
         "cloud_ok_recognition" | "cloud_ok_translation" | "cloud_ok_vision" | "cloud_ok_voicing" => matches!(value, "0" | "1"),
@@ -1096,7 +1097,7 @@ pub fn mt_mode(sel: &Value) -> &str {
         Some("quality") => "quality",
         Some("speed") => "speed",
         Some("rainy") => "rainy",
-        Some("madlad") => "madlad",
+        Some("madlad" | "argos") => "argos",
         _ => "auto",
     }
 }
@@ -1107,7 +1108,7 @@ pub use dub_llm::full_model_fits;
 
 pub fn preferred_mt_component(mroot: &Path, sel: &Value) -> String {
     let mode = mt_mode(sel);
-    if mode == "auto" || mode == "madlad" { return "madlad-mn".into(); }
+    if mode == "auto" || mode == "argos" { return "argos-mn".into(); }
     if mode == "rainy" { return "rainy-llm".into(); }
     if mode == "speed" { return "gemma-e2b".into(); }
     let (full, _) = resolve_full_mt(mroot, sel);
@@ -1133,8 +1134,9 @@ pub fn preferred_mt_component(mroot: &Path, sel: &Value) -> String {
 
 /// The MADLAD worker is an encoder-decoder translator, not a chat model.
 pub fn madlad_selected(sel: &Value) -> bool {
-    matches!(mt_mode(sel), "auto" | "madlad")
+    matches!(mt_mode(sel), "auto" | "argos")
 }
+pub fn argos_model_dir(mroot: &Path) -> PathBuf { mroot.join("mt-argos-v2") }
 pub fn madlad_model_dir(mroot: &Path) -> PathBuf {
     mroot.join("mt-madlad-mn")
 }
@@ -1205,9 +1207,9 @@ fn resolve_full_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
 }
 
 pub fn resolve_mt(mroot: &Path, sel: &Value) -> (PathBuf, PathBuf) {
-    if preferred_mt_component(mroot, sel) == "madlad-mn" {
-        let dir = madlad_model_dir(mroot);
-        return (dir.join("model.bin"), dir.join("no-vision.gguf"));
+    if preferred_mt_component(mroot, sel) == "argos-mn" {
+        let dir = argos_model_dir(mroot);
+        return (dir.join("en-mn-fp16.argosmodel"), dir.join("no-vision.gguf"));
     }
     if preferred_mt_component(mroot, sel) == "rainy-llm" {
         return rainy_mt_paths(mroot);
@@ -1246,8 +1248,8 @@ mod compact_mt_tests {
         assert!(is_selection_value("mt_mode", "quality"));
         assert!(is_selection_value("mt_mode", "rainy"));
         let root = std::path::Path::new("models");
-        assert_eq!(preferred_mt_component(root, &serde_json::json!({})), "madlad-mn");
-        assert_eq!(resolve_mt(root, &serde_json::json!({})).0, madlad_model_dir(root).join("model.bin"));
+        assert_eq!(preferred_mt_component(root, &serde_json::json!({})), "argos-mn");
+        assert_eq!(resolve_mt(root, &serde_json::json!({})).0, argos_model_dir(root).join("en-mn-fp16.argosmodel"));
         assert_eq!(resolve_tts(root, &serde_json::json!({"tts":"q8_0"})).1, "q8_0");
         assert_eq!(resolve_tts(root, &serde_json::json!({"mt_mode":"madlad","tts":"q6_k"})).1, "q6_k");
         assert_eq!(resolve_tts(root, &serde_json::json!({"mt_mode":"auto","tts":DRAMA_TTS})).1, DRAMA_TTS);
