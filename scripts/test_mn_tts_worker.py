@@ -25,7 +25,7 @@ class RequestValidation(unittest.TestCase):
     def test_preserves_numeric_and_acronym_content(self):
         self.assertEqual(spoken_mongolian("2027 он"), "хоёр мянга хорин долоо он")
         self.assertEqual(spoken_mongolian("QR код"), "кью ар код")
-        self.assertEqual(spoken_mongolian("149,000 ₮"), "нэг зуун дөчин ес мянга төгрөг")
+        self.assertEqual(spoken_mongolian("149,000 ₮"), "нэг зуун дөчин ес мянган төгрөг")
         self.assertEqual(spoken_mongolian("12.5%"), "арван хоёр бүхэл тав хувь")
         self.assertEqual(spoken_mongolian("007"), "тэг тэг долоо")
 
