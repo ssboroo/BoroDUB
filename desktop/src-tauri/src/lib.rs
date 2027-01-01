@@ -72,6 +72,13 @@ fn start_or_reuse_service(repo_root: &std::path::Path) -> Result<u16, String> {
     let port = service::listen_port()?;
     match service::claim_port(port, Duration::from_secs(20)).map_err(|busy| busy.to_string())? {
         Claim::Bound(listener) => {
+            // The service port is ours; no competing RainyDUB process can be using
+            // these libraries. Finish interrupted downloads before starting the engines.
+            #[cfg(windows)]
+            {
+                dub_server::recover_cached_runtime_archives(repo_root);
+                dub_server::point_ort(repo_root);
+            }
             let root = repo_root.to_path_buf();
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::Builder::new()

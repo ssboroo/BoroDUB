@@ -36,6 +36,8 @@ async fn main() -> anyhow::Result<()> {
 
     // Прописать в PATH каталоги скачанных бинарей (ffmpeg/llama/higgs-engine) до старта — чтобы после
     // автозакачки они находились без рестарта процесса.
+    #[cfg(windows)]
+    dub_server::recover_cached_runtime_archives(&repo_root);
     dub_server::apply_gpu_choice(&repo_root);
     augment_path_for_tools(&repo_root);
     init_proxy_route(&repo_root);

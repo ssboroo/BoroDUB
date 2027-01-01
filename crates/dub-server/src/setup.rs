@@ -3287,6 +3287,39 @@ fn discard_part(part: &Path) {
     let _ = std::fs::remove_file(done_manifest_path(part));
 }
 
+/// A fully downloaded archive can be verified and unpacked without touching the network.
+fn cached_archive_complete(repo_root: &Path, f: &FileSpec) -> bool {
+    if f.extract == Extract::None || f.size == 0 {
+        return false;
+    }
+    let part = part_path(repo_root, f);
+    if file_len(&part) != f.size { return false; }
+    let done = done_manifest_path(&part);
+    !done.exists() || resumed_bytes(&part, f.size) == f.size
+}
+
+/// Recover only known, fully downloaded runtime packages before any GPU library is loaded.
+/// Do not call manifest() here: its hardware detection may initialize CUDA.
+/// The pinned archive SHA-256 is still checked by publish(). No network access.
+#[cfg(windows)]
+pub fn recover_cached_runtime_archives(repo_root: &Path) {
+    let groups = [platform::CUDA_RUNTIME.files, platform::CUDA12_RUNTIME.files,
+                  platform::CUDNN.files, platform::ORT.files, platform::ORT_GPU.files];
+    for f in groups.into_iter().flatten() {
+        if archive_installed(repo_root, f) || !cached_archive_complete(repo_root, f) {
+            continue;
+        }
+        tracing::info!("Recovering cached runtime archive before engine startup: {}", f.dest_rel);
+        let report = |ev: Value| tracing::debug!("archive startup recovery: {ev}");
+        let result = ensure_space(repo_root, file_space_needed(repo_root, f)).and_then(|_| {
+            publish(repo_root, f, &part_path(repo_root, f), &|| false, &report, 0, f.size)
+        });
+        if let Err(e) = result {
+            tracing::warn!("Runtime archive recovery {}: {}", f.dest_rel, e.detail);
+        }
+    }
+}
+
 /// Проверить скачанный .part (размер и SHA-256 против закреплённых) и опубликовать: прямой файл — rename в
 /// финал, архив — распаковка + запись об установке. Несовпадение — .part удаляется, следующая попытка с нуля.
 /// `checked` — сколько байт из `check_total` уже проверено до этого файла: полоса идёт по проверке, а не стоит на 100 %.
@@ -3339,7 +3372,9 @@ fn publish(repo_root: &Path, f: &FileSpec, part: &Path, cancel: &dyn Fn() -> boo
         }
         extract => extract_archive(part, f.dest_rel, extract, dir),
     };
-    let written = written.map_err(|e| DlError::new("extract", e))?;
+    let written = written.map_err(|e| DlError::new("extract", format!(
+        "{}: {e} (verified archive retained for retry)", f.dest_rel
+    )))?;
     remove_left_behind(repo_root, before, &written);
     write_record(repo_root, f, &written)?;
     discard_part(part);
@@ -3463,7 +3498,24 @@ fn fetch_selected(
         progress(json!({ "stage": "download", "phase": "waiting", "msg": t!("setup-waiting-other") }),
         )
     })?;
-    let agent = dl_agent()?;
+    // Repair complete cached archives first. This also lets a retry succeed offline.
+    // Keep the verified archive on extraction errors, so large CUDA packages are not re-downloaded.
+    for c in &selected {
+        for f in c.files {
+            if cancel() { return Err(cancelled()); }
+            if !archive_installed(repo_root, f) && cached_archive_complete(repo_root, f) {
+                ensure_space(repo_root, file_space_needed(repo_root, f))?;
+                match publish(repo_root, f, &part_path(repo_root, f), cancel, progress, 0, f.size) {
+                    Ok(()) => {}
+                    Err(e) if matches!(e.code, "size_mismatch" | "hash_mismatch") => {
+                        // publish() discarded the invalid data; the regular download plan repairs it.
+                        tracing::warn!("Invalid cached archive {}: {}", f.dest_rel, e.detail);
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+        }
+    }
 
     // Что качать: прямые файлы не той версии/размера и архивы без записи об установке закреплённой версии.
     struct Planned<'a> {
@@ -3507,6 +3559,7 @@ fn fetch_selected(
     if planned.is_empty() {
         return Ok(finish(repo_root, &selected));
     }
+    let agent = dl_agent()?;
     let need: u64 = planned.iter().map(|p| file_space_needed(repo_root, p.f)).sum();
     ensure_space(repo_root, need)?;
     std::fs::create_dir_all(download_dir(repo_root))
@@ -3902,11 +3955,16 @@ fn write_entry(entry: &mut impl Read, out: &Path, mode: Option<u32>) -> Result<(
     if let Some(parent) = out.parent() {
         std::fs::create_dir_all(parent).map_err(|e| t!("common-create-dir", path = parent.display().to_string(), error = e.to_string()))?;
     }
-    let tmp = with_suffix(out, ".part");
-    {
-        let mut fout = std::fs::File::create(&tmp).map_err(|e| t!("setup-create", path = tmp.display().to_string(), error = e.to_string()))?;
-        std::io::copy(entry, &mut fout).map_err(|e| t!("setup-unpack", path = out.display().to_string(), error = e.to_string()))?;
-    }
+    // Each attempt has its own same-volume staging file. A stale or locked .part
+    // from an interrupted version cannot block the new extraction. The guard removes
+    // incomplete staging files on errors, leaving the verified download untouched.
+    let parent = out.parent().unwrap_or_else(|| Path::new("."));
+    let mut staged = tempfile::Builder::new().prefix(".rainydub-unpack-").tempfile_in(parent)
+        .map_err(|e| t!("setup-create", path = out.display().to_string(), error = e.to_string()))?;
+    std::io::copy(entry, staged.as_file_mut())
+        .map_err(|e| t!("setup-unpack", path = out.display().to_string(), error = e.to_string()))?;
+    // Close the file handle before attempting replacement on Windows.
+    let tmp = staged.into_temp_path();
     #[cfg(unix)]
     if let Some(mode) = mode {
         use std::os::unix::fs::PermissionsExt;
@@ -3914,7 +3972,7 @@ fn write_entry(entry: &mut impl Read, out: &Path, mode: Option<u32>) -> Result<(
     }
     #[cfg(not(unix))]
     let _ = mode;
-    install_file::replace_staged(&tmp, out).map_err(|e| t!("setup-finalize", path = out.display().to_string(), error = e.to_string()))?;
+    install_file::replace_staged(tmp.as_ref(), out).map_err(|e| t!("setup-finalize", path = out.display().to_string(), error = e.to_string()))?;
     Ok(())
 }
 
@@ -4901,6 +4959,48 @@ mod tests {
         let tree = tmp.path().join("tree");
         extract_archive(&archive, "pkg.tar.gz", Extract::Tree, &tree).unwrap();
         assert_eq!(std::fs::read(tree.join("pkg/include/foo.h")).unwrap(), b"header");
+    }
+
+    #[test]
+    fn interrupted_archive_entry_does_not_reuse_a_stale_part() {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("cublasLt64_13.dll");
+        let stale = with_suffix(&dest, ".part");
+        std::fs::write(&stale, b"interrupted").unwrap();
+        std::fs::write(&dest, b"previous").unwrap();
+        let mut entry = std::io::Cursor::new(b"verified");
+        write_entry(&mut entry, &dest, None).unwrap();
+        assert_eq!(std::fs::read(&dest).unwrap(), b"verified");
+        assert_eq!(std::fs::read(&stale).unwrap(), b"interrupted");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn complete_cached_archive_recovers_without_network() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let archive = root.join("test.tar.gz");
+        {
+            let gz = flate2::write::GzEncoder::new(File::create(&archive).unwrap(), flate2::Compression::fast());
+            let mut tar = tar::Builder::new(gz);
+            let mut header = tar::Header::new_gnu();
+            header.set_size(8);
+            header.set_mode(0o644);
+            tar.append_data(&mut header, "pkg/runtime.dll", &b"verified"[..]).unwrap();
+            tar.into_inner().unwrap().finish().unwrap();
+        }
+        let size = file_len(&archive);
+        let hash = sha256_file(&archive, &|| false).unwrap().unwrap();
+        let f = FileSpec { url: "https://invalid.example/never-download", dest_rel: "models/test/_runtime.tar.gz",
+            size, sha256: Box::leak(hash.into_boxed_str()), extract: Extract::Flat };
+        let part = part_path(root, &f);
+        std::fs::create_dir_all(part.parent().unwrap()).unwrap();
+        std::fs::rename(archive, &part).unwrap();
+        assert!(cached_archive_complete(root, &f));
+        publish(root, &f, &part, &|| false, &|_| {}, 0, size).unwrap();
+        assert!(archive_installed(root, &f));
+        assert_eq!(std::fs::read(root.join("models/test/runtime.dll")).unwrap(), b"verified");
+        assert!(!part.exists());
     }
 
     /// Прежний Whisper уходит: всё, что назвала его запись, и россыпь CUDA 11 без записи; чужое остаётся.
