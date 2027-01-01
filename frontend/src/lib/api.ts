@@ -466,6 +466,11 @@ export const api = {
   // Пресеты железа: список + детект GPU/VRAM + рекомендация; применение пишет кванты/облако в active.json.
   hwPresets: () => getJson<{ presets: { id: string; title: string; subtitle: string }[]; hardware: { gpuName: string; totalVramGb: number; totalRamGb: number; hasGpu: boolean; recommended: string; reason: string }; current: string }>("/engine/presets"),
   applyPreset: (id: string) => postJson<{ ok: boolean; id: string; applied: { key: string; value: string }[] }>("/engine/preset", { id }).then(selectionChanged),
+  mnVoiceStatus: () => getJson<{ supported: boolean; engines: { id: string; installed: boolean; device: string }[] }>("/voices/mn-status"),
+  mnVoiceInstall: (engine: string, device: string) => postJson<{ job_id: string }>("/voices/mn-install", { engine, device }),
+  mnVoicePresets: (device: string) => postJson<{ job_id: string }>("/voices/mn-presets", { device }),
+  mnVoicePreview: (engine: string, voice: string) => postJson<{ job_id: string }>("/voices/mn-preview", { engine, voice }),
+  mnVoicePreviewUrl: (engine: string, rev: number) => `${BASE}/voices/mn-preview?engine=${encodeURIComponent(engine)}&rev=${rev}`,
   voices: () => getJson<{ voices: string[]; cleaned?: string[]; cards?: Record<string, VoiceCardView> }>("/voices")
     .then((r) => { keepVoiceCards(r.cards, true); return r; }),
   // Дефолты запуска дубляжа (форма стартового экрана) хранит сервис: одни на все окна и агента.

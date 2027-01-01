@@ -1,5 +1,6 @@
 import { prepareLocalDub } from "./lib/autoDub";
 import StudioContact from "./components/StudioContact";
+import MnVoicePanel from "./components/MnVoicePanel";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
@@ -463,23 +464,7 @@ function ModelsSection({ part = "models" }: { part?: "models" | "cloud" }) {
           <>
             {/* Higgs and Supertonic run in the audio.cpp server on the build of this device, Qwen3-TTS on its backend module */}
             {ttsPick !== "drama3" && backendTabs("tts_backend")}
-            <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-2)] p-3 space-y-2">
-              <label htmlFor="mn-research-voice" className="block text-sm font-medium">{t("ttsVariant.mnResearch")}</label>
-              <select id="mn-research-voice" className={orSelectCls} value={researchVoice?.id ?? ""} disabled={!!prog} onChange={(e) => {
-                const value = e.target.value;
-                setErr(null);
-                if (!value) setPicks({});
-                api.setSelection("tts", value || "q4_k_m").then(() => { loadCap(); return refreshStatus(); }).catch(setupErr);
-              }}>
-                <option value="">{t("ttsVariant.mnStandard")}</option>
-                {MN_RESEARCH_VOICES.map((voice) => <option value={voice.id} key={voice.id}>{t(voice.label)}</option>)}
-              </select>
-              <p className="text-xs text-[var(--color-muted)]">{t("ttsVariant.mnResearchHint")}</p>
-              {researchVoice && researchVoice.id !== "omnivoice-khalkha" && <label className="flex gap-2 items-start text-xs">
-                <input type="checkbox" checked={selv("mn_voice_consent") === "1"} onChange={(e) => api.setSelection("mn_voice_consent", e.target.checked ? "1" : "0").then(loadCap).catch(setupErr)} />
-                <span>{t("ttsVariant.mnConsent")}</span>
-              </label>}
-            </div>
+            <MnVoicePanel standard onChanged={() => { loadCap(); void refreshStatus(); }} />
             {!researchVoice && variantPicker(ttsPick === "drama3" ? "Fish Audio Drama 3" : isQwenTts(ttsPick) ? "Qwen3-TTS 1.7B" : ttsPick === "supertonic3" ? "Supertonic 3" : ttsPick === "audio8" ? "Audio8 TTS" : "Higgs Audio v3", TTS_IDS, TTS_VARIANT_I18N)}
             {ttsPick === "drama3" && (
               <div className="px-2.5 py-2 rounded-lg bg-[var(--color-surface-2)] border border-[var(--color-border)]">
@@ -787,7 +772,7 @@ function TopBar() {
     <header className="flex items-center gap-2 px-5 h-14 border-b border-[var(--color-border)] bg-[var(--color-surface)]">
       <div className="flex items-center gap-3 shrink-0">
         <span className="flex items-center gap-2 font-bold tracking-tight">
-          <img src="/rainydub.svg" alt="" width={32} height={32} className="rounded-[7px] bg-white shadow-sm ring-1 ring-[var(--color-border)] shrink-0" />
+          <img src="/rainydub.svg" alt="" width={36} height={36} className="w-9 h-9 object-contain shrink-0 rounded-xl" />
           {t("app.name")}
           <span className="font-normal text-[11px] text-[var(--color-muted)] tracking-normal" title={t("app.name") + " v" + __APP_VERSION__}>v{__APP_VERSION__}</span>
         </span>
@@ -990,6 +975,8 @@ function DropZone() {
   const [fetched, setFetched] = useState<{ pid: string; title: string; duration: number | null; audioOnly: boolean; subsLang: string | null } | null>(null);
   const [autoDub, setAutoDub] = useState(() => localStorage.getItem("rainydub:auto") !== "off");
   const autoBusy = useRef(false);
+  const [quickVoice, setQuickVoice] = useState("");
+  const [voiceSetupBusy, setVoiceSetupBusy] = useState(false);
   const canAuto = !fetched && (!file || isVideoFile(file));
   const quickMode = autoDub && canAuto;
   const chooseAutoMode = (enabled: boolean) => {
@@ -999,11 +986,8 @@ function DropZone() {
   const pickFile = (f: File) => {
     if (autoBusy.current) return;
     setFile(f); setFetched(null);
-    if (autoDub && isVideoFile(f)) {
-      void runAutomatic(f);
-    } else if (!isVideoFile(f)) {
-      setAutoDub(false);
-    }
+    // Stage video before processing so model and voice choices can be made.
+    if (!isVideoFile(f)) setAutoDub(false);
   };
   const takeFetched = (f: UrlFetch & { pid: string }) => {
     setAutoDub(false);
@@ -1190,10 +1174,17 @@ function DropZone() {
     s.setProgress("download", t("drop.auto"), null);
     s.clearResumed();
     try {
-      await prepareLocalDub();
+      const engine = await prepareLocalDub(t("mnVoice.installFirst"));
+      const voices = await api.voices();
+      const chosen = quickVoice && voices.voices.includes(quickVoice) ? quickVoice : "";
+      const bank = voices.voices.filter((name) => name.startsWith("Rainy MN "));
+      const voiceSlots = engine === "omnivoice-khalkha" ? undefined : chosen
+        ? { male: [chosen], female: [chosen] }
+        : bank.length ? { male: bank.filter((name) => voices.cards?.[name]?.gender === "male"),
+            female: bank.filter((name) => voices.cards?.[name]?.gender === "female") } : undefined;
       const { project_id: pid } = await api.createProject(input, null);
       s.setPid(pid);
-      const analysis = await api.analyze(pid, "mn", "dub", "auto", "translate", "", true, false, false, "", false, "", "auto", false, { keepOriginal: { container: "mp4" } });
+      const analysis = await api.analyze(pid, "mn", "dub", "auto", "translate", "", true, false, false, "", false, "", "auto", false, { keepOriginal: { container: "mp4" }, voiceSlots });
       const result = await watchWithResume(pid, "analyze", analysis.job_id);
       reportVoiceSlots((result as AnalyzeResult).post.voice_slots);
       s.setProject(await api.getProject(pid));
@@ -1423,12 +1414,13 @@ function DropZone() {
           </div>
           <UrlImport staged={fetched ? fetched.pid : null} onReady={takeFetched} />
           {quickMode ? (
-            file && (
-              <button type="button" onClick={() => void runAutomatic(file)}
-                className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent)] px-4 py-2.5 text-sm font-semibold hover:brightness-105 transition">
+            <div className="mt-3 space-y-3">
+              <MnVoicePanel voice={quickVoice} onVoice={setQuickVoice} onBusy={setVoiceSetupBusy} />
+              {file && <button type="button" onClick={() => void runAutomatic(file)} disabled={voiceSetupBusy}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--color-accent)] text-[var(--color-on-accent)] px-4 py-2.5 text-sm font-semibold hover:brightness-105 transition disabled:opacity-50">
                 {t("drop.start")} <ArrowRight size={16} />
-              </button>
-            )
+              </button>}
+            </div>
           ) : (
             <>
           <div className="mt-4 grid grid-cols-[minmax(0,1fr)_24px_minmax(0,1fr)] gap-2 items-end">
@@ -1535,6 +1527,7 @@ function DropZone() {
                 {/* ГОЛОСА (#114): клон из видео (дефолт) или слоты из библиотеки. */}
                 {isVoiced && (
                   <Accordion title={t("accordion.voices")} subtitle={voicesStatus}>
+                    {tgt === "mn" && <MnVoicePanel standard onChanged={() => { api.voices().then((r) => setVoiceLib(r.voices)).catch(() => {}); }} />}
                     <div className="grid grid-cols-2 gap-1.5">
                       {(["clone", "library"] as const).map((m) => (
                         <button key={m} onClick={() => setVoiceSrcSaved(m)}

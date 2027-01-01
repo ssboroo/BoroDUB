@@ -24,18 +24,25 @@ export function localPlan(status: Pick<SetupStatus, "components" | "gpu">, vram:
   };
 }
 
-export async function prepareLocalDub() {
+export async function prepareLocalDub(installMessage = "Mongolian voice model is not installed") {
   const [status, {hardware}] = await Promise.all([api.setupStatus(), api.hwPresets()]);
   const plan = localPlan(status, hardware.totalVramGb);
   const current = (await api.capabilities()).selection;
-  const research = ["omnivoice", "omnivoice-khalkha", "kitten-mn"].includes(String(current?.tts));
-  if (!research) await api.setSelection("tts", "omnivoice-khalkha");
+  const ready = await api.mnVoiceStatus();
+  const ids = ["omnivoice", "omnivoice-khalkha", "kitten-mn"];
+  const selected = String(current?.tts ?? "");
+  const engine = ids.includes(selected) ? selected : ids.find(id => ready.engines.some(v => v.id === id && v.installed));
+  if (!engine || !ready.engines.some(v => v.id === engine && v.installed)) throw new Error(installMessage);
+  const runtime = ready.engines.find(v => v.id === engine);
+  if (current?.tts !== engine) await api.setSelection("tts", engine);
+  if (runtime?.device === "cpu" && current?.tts_backend === "gpu") await api.setSelection("tts_backend", "cpu");
   for (const [key,value] of Object.entries(plan.options)) {
-    if (research && key === "tts_backend") continue;
+    if (key === "tts_backend") continue;
     if (current?.[key] !== value) await api.setSelection(key,value);
   }
   for (const [index, id] of plan.engines.entries()) {
     if (index === 0) continue;
     await api.selectModel(id);
   }
+  return engine;
 }
