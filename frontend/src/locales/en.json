@@ -15,7 +15,7 @@
     "sourceLang": "Source language",
     "targetLang": "Target language",
     "auto": "Automatic Mongolian dubbing",
-    "autoHint": "Selecting a video starts dubbing with installed models matched to your device.",
+    "autoHint": "Choose a video, select a Mongolian model and voice, then start dubbing.",
     "title": "Drop a video to dub",
     "hint": "MP4, MOV, MKV, WEBM, AVI and more — everything runs on your machine",
     "start": "Start processing",
@@ -897,7 +897,7 @@
     "kittenTeacher": "Kitten Teacher MN",
     "mnResearch": "Mongolian research voice",
     "mnStandard": "Standard engines",
-    "mnResearchHint": "Noncommercial only. Install the optional offline runtime first: tools/mn-tts/install.ps1. Khalkha LoRA has one fixed male voice. Write numbers and Latin abbreviations in Mongolian words.",
+    "mnResearchHint": "Noncommercial use only. Download the model and runtime here. OmniVoice and Kitten use reference voices; Khalkha LoRA has one fixed voice.",
     "mnConsent": "I have permission to use all reference voices in this project.",
     "drama3": "Drama 3",
     "drama3Hint": "A second voice engine (Fish Audio), for graphics cards from 6 GB; under 24 GB it needs 32 GB of RAM · ~21 GB",
@@ -1690,5 +1690,17 @@
     "sortYoung": "Youngest first",
     "source": "Source",
     "stop": "Stop"
+  },
+  "mnVoice": {
+    "device": "Processing device",
+    "cpu": "CPU (processor)",
+    "gpu": "GPU (NVIDIA)",
+    "repair": "Repair / reinstall",
+    "fixed": "Khalkha LoRA has a single fixed male voice. Choose OmniVoice or Kitten for selectable voices.",
+    "makeVoices": "Create four Mongolian voices",
+    "pickVoice": "Select voice",
+    "autoVoices": "Automatic voice assignment",
+    "test": "Test model speech",
+    "installFirst": "Download a Mongolian voice model in the voice panel before starting."
   }
 }

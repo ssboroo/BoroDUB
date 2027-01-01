@@ -15,7 +15,7 @@
     "sourceLang": "源语言",
     "targetLang": "目标语言",
     "auto": "自动配音为蒙古语",
-    "autoHint": "选择视频后，自动选用适合设备的已安装模型并开始配音。",
+    "autoHint": "选择视频、蒙古语模型和音色，然后开始配音。",
     "title": "拖入视频开始配音",
     "hint": "MP4 或 MOV — 全部在本机运行",
     "start": "开始处理",
@@ -886,7 +886,7 @@
     "kittenTeacher": "Kitten Teacher MN",
     "mnResearch": "蒙古语研究语音",
     "mnStandard": "标准语音引擎",
-    "mnResearchHint": "仅限非商业用途。先安装离线运行环境：tools/mn-tts/install.ps1。Khalkha LoRA 仅有一个固定男声。请用蒙古语文字写出数字和拉丁字母缩写。",
+    "mnResearchHint": "仅限非商业用途。在此下载模型和运行环境。OmniVoice 和 Kitten 使用参考音色；Khalkha LoRA 只有一种固定音色。",
     "mnConsent": "我已获得本项目所有参考声音的使用许可。",
     "drama3": "Drama 3",
     "drama3Hint": "第二个配音引擎（Fish Audio），适用于 6 GB 及以上显存的显卡；显存低于 24 GB 时需要 32 GB 内存 · 约 21 GB",
@@ -1672,5 +1672,17 @@
     "sortYoung": "年轻的在前",
     "source": "来源",
     "stop": "停止"
+  },
+  "mnVoice": {
+    "device": "处理设备",
+    "cpu": "中央处理器",
+    "gpu": "英伟达显卡",
+    "repair": "修复或重新安装",
+    "fixed": "Khalkha LoRA 只有一个固定男声。请选择 OmniVoice 或 Kitten 来切换音色。",
+    "makeVoices": "创建四种蒙古语音色",
+    "pickVoice": "选择音色",
+    "autoVoices": "自动分配音色",
+    "test": "测试模型语音",
+    "installFirst": "开始前请在语音面板下载蒙古语模型。"
   }
 }

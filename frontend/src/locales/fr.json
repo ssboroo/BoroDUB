@@ -15,7 +15,7 @@
     "sourceLang": "Langue source",
     "targetLang": "Langue cible",
     "auto": "Doublage automatique en mongol",
-    "autoHint": "La sélection d’une vidéo lance le doublage avec les modèles installés adaptés à votre appareil.",
+    "autoHint": "Choisissez une vidéo, un modèle mongol et une voix, puis lancez le doublage.",
     "title": "Déposez une vidéo à doubler",
     "hint": "MP4 ou MOV — tout tourne sur votre machine",
     "start": "Lancer le traitement",
@@ -908,7 +908,7 @@
     "kittenTeacher": "Kitten Teacher MN",
     "mnResearch": "Voix mongoles de recherche",
     "mnStandard": "Moteurs standard",
-    "mnResearchHint": "Usage non commercial uniquement. Installez d'abord l'environnement hors ligne : tools/mn-tts/install.ps1. Khalkha LoRA possède une voix masculine fixe. Écrivez les chiffres et les sigles latins en mongol.",
+    "mnResearchHint": "Usage non commercial uniquement. Téléchargez le modèle et son environnement ici. OmniVoice et Kitten utilisent des voix de référence ; Khalkha LoRA possède une voix fixe.",
     "mnConsent": "J'ai l'autorisation d'utiliser toutes les voix de référence de ce projet.",
     "drama3": "Drama 3",
     "drama3Hint": "Un second moteur de voix (Fish Audio), pour les cartes graphiques à partir de 6 Go ; sous 24 Go il lui faut 32 Go de mémoire vive · ~21 Go",
@@ -1708,5 +1708,17 @@
     "sortYoung": "Les plus jeunes d'abord",
     "source": "Source",
     "stop": "Arrêter"
+  },
+  "mnVoice": {
+    "device": "Périphérique de traitement",
+    "cpu": "Processeur central",
+    "gpu": "Carte graphique NVIDIA",
+    "repair": "Réparer ou réinstaller",
+    "fixed": "Khalkha LoRA a une voix masculine fixe. Utilisez OmniVoice ou Kitten pour choisir des voix.",
+    "makeVoices": "Créer quatre voix mongoles",
+    "pickVoice": "Choisir une voix",
+    "autoVoices": "Attribuer les voix automatiquement",
+    "test": "Tester la synthèse vocale",
+    "installFirst": "Téléchargez un modèle vocal mongol dans le panneau avant de commencer."
   }
 }
