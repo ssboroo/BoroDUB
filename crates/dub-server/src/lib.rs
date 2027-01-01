@@ -585,6 +585,9 @@ pub fn build_router(state: AppState) -> Router {
         .route("/record/level", get(record_level))
         .route("/record/start", post(record_start))
         .route("/record/stop", post(record_stop))
+        .route("/voices/mn-status", get(mn_voice_status))
+        .route("/voices/mn-install", post(mn_voice_install))
+        .route("/voices/mn-presets", post(mn_voice_presets))
         .route("/voices/download-pack", post(voices_download_pack))
         .route("/voices/catalog", get(voices_catalog))
         .route("/voices/sample", get(voice_sample))
@@ -1187,6 +1190,39 @@ fn list_voice_names(dir: &Path) -> Vec<String> {
 }
 
 /// GET /voices — список голосов из каталога (пак + записи с микрофона).
+async fn mn_voice_status(State(st): State<AppState>) -> Json<Value> {
+    Json(mn_voice::status(&st.repo_root, &st.models_root))
+}
+async fn mn_voice_install(State(st): State<AppState>, Json(body): Json<Value>) -> Response {
+    let id = body.get("engine").and_then(Value::as_str).unwrap_or("").to_owned();
+    let device = body.get("device").and_then(Value::as_str).unwrap_or("").to_owned();
+    if !mn_voice::is_engine(&id) || !matches!(device.as_str(), "cpu" | "gpu") {
+        return (StatusCode::BAD_REQUEST, "Invalid model or device").into_response();
+    }
+    let (repo,models) = (st.repo_root.clone(),st.models_root.clone());
+    let job: jobs::JobFn = Box::new(move |progress| {
+        mn_voice::install(&repo,&models,&id,&device,progress)?;
+        Ok(mn_voice::status(&repo,&models))
+    });
+    match st.jobs.enqueue(jobs::JobMeta::new(jobs::JobKind::VoicesPack,None),job).await {
+        Ok(job_id) => Json(json!({"job_id":job_id})).into_response(),
+        Err(e) => enqueue_error(e),
+    }
+}
+async fn mn_voice_presets(State(st): State<AppState>, Json(body): Json<Value>) -> Response {
+    let device = body.get("device").and_then(Value::as_str).unwrap_or("cpu").to_owned();
+    if !matches!(device.as_str(),"cpu"|"gpu") { return (StatusCode::BAD_REQUEST,"Invalid device").into_response(); }
+    let (repo,models,voices) = (st.repo_root.clone(),st.models_root.clone(),st.voices_dir.clone());
+    let job: jobs::JobFn = Box::new(move |progress| {
+        mn_voice::create_presets(&repo,&models,&voices,&device,progress)?;
+        Ok(voices_listing(&voices))
+    });
+    match st.jobs.enqueue(jobs::JobMeta::new(jobs::JobKind::VoicesPack,None),job).await {
+        Ok(job_id) => Json(json!({"job_id":job_id})).into_response(),
+        Err(e) => enqueue_error(e),
+    }
+}
+
 async fn voices_list(State(st): State<AppState>) -> Json<Value> {
     let mut listing = voices_listing(&st.voices_dir);
     if let Some(voices) = listing["voices"].as_array_mut() {

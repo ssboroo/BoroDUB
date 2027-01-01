@@ -579,6 +579,7 @@ pub fn mux_multitrack(
         OsStr::new("-map"), OsStr::new("2:a:0"),
         OsStr::new("-c:v"), OsStr::new("copy"),
         // дубляж (a:0) — сгенерированный микс, перекод в AAC на высоком битрейте (256k)
+        OsStr::new("-filter:a:0"), OsStr::new("aformat=channel_layouts=stereo"),
         OsStr::new("-c:a:0"), OsStr::new("aac"), OsStr::new("-b:a:0"), OsStr::new("256k"),
         OsStr::new("-metadata:s:a:0"), OsStr::new(&dl),
         OsStr::new("-metadata:s:a:0"), OsStr::new(&dt),
@@ -604,7 +605,7 @@ pub fn mux_multitrack(
                 .ok_or_else(|| copy_error.clone())? + 1;
             args[codec_index] = OsStr::new("aac");
             let end = args.len() - 1;
-            args.splice(end..end, [OsStr::new("-b:a:1"), OsStr::new("256k")]);
+            args.splice(end..end, [OsStr::new("-filter:a:1"), OsStr::new("aformat=channel_layouts=stereo"), OsStr::new("-b:a:1"), OsStr::new("256k")]);
             tracing::warn!("Original audio stream copy failed; retrying with AAC: {copy_error}");
             run_ff(&args).map_err(|e| format!("Original copy: {copy_error}; AAC fallback: {e}"))
         }

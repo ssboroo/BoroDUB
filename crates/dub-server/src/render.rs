@@ -1889,6 +1889,7 @@ fn build_dub_pass(
     //    ведут себя как раньше.
     let mut clone_slot_spks: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     let mut pack_names: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    let mut synthetic_texts: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
     let pack_refs: std::collections::BTreeMap<String, PathBuf> = if proj.audio.voice.mode == "voice" {
         let names: Vec<&str> = proj.audio.voice.name.as_deref().unwrap_or("").split(',').map(|s| s.trim()).collect();
         let first_named = names
@@ -1921,6 +1922,15 @@ fn build_dub_pass(
                     // реф КАПИТСЯ до paths.ref_secs (дефолт 12с; на слабой RAM юзер уменьшает в настройках —
                     // длинный реф раздувает prefill-граф Higgs -> OOM на 32ГБ).
                     if media::trim_ref(&src, &out, 0.0, ref_secs).is_ok() {
+                        // Known transcript of a synthetic reference avoids mismatched ASR language.
+                        let synthetic = std::fs::read_to_string(paths.voices_dir.join(format!("{nm}.json"))).ok()
+                            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+                            .is_some_and(|v| v["source"] == "rainydub-synthetic-mn");
+                        if synthetic && media::duration(&src).is_ok_and(|d| d <= ref_secs + 0.02) {
+                            if let Ok(txt) = std::fs::read_to_string(paths.voices_dir.join(format!("{nm}.txt"))) {
+                                if !txt.trim().is_empty() { synthetic_texts.insert(spk.clone(), txt); }
+                            }
+                        }
                         map.insert(spk.clone(), out);
                     }
                 }
@@ -1986,7 +1996,8 @@ fn build_dub_pass(
         let mut asr = crate::models::build_engine(&paths.asr)?;
         build_speaker_refs(&segs, &ref_src, wd, ref_secs, qwen_refs, &ref_check_lang(proj, &paths.asr), asr.as_mut(), progress)?
     };
-    if use_pack && !supertonic_on {
+    ref_texts.extend(synthetic_texts);
+    if use_pack && !supertonic_on && pack_refs.keys().any(|s| !ref_texts.contains_key(s)) {
         // Реф-транскрипция выбранным движком (Parakeet/CrisperWhisper), а не захардкоженным Parakeet: у юзера без
         // Parakeet-модели ref_text молча не считался бы. build_engine сам решает.
         let mut asr = crate::models::build_engine(&paths.asr)?;
