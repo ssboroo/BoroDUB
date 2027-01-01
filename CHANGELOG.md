@@ -1,3 +1,10 @@
+## 2027-01-01 — 4.7.2 (archive recovery)
+
+- Finish fully downloaded, checksum-verified CUDA, cuDNN and ONNX Runtime archives before the Windows service loads GPU libraries.
+- Reuse verified complete downloads without probing the network; discard a corrupted cache only after hash verification.
+- Use a unique same-directory extraction staging file and clean incomplete staging files; preserve earlier files and the verified archive on failure.
+- Include the archive name in extraction errors and add actual archive recovery regression tests to the installer build.
+
 ## 2027-01-01 — 4.7.1 (Windows DLL repair)
 
 - Reuse a locked DLL only if its complete contents match the verified archive entry.

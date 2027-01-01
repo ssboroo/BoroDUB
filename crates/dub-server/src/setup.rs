@@ -4962,7 +4962,7 @@ mod tests {
     }
 
     #[test]
-    fn interrupted_archive_entry_does_not_reuse_a_stale_part() {
+    fn archive_recovery_ignores_stale_entry_part() {
         let dir = tempfile::tempdir().unwrap();
         let dest = dir.path().join("cublasLt64_13.dll");
         let stale = with_suffix(&dest, ".part");
@@ -4976,7 +4976,7 @@ mod tests {
     }
 
     #[test]
-    fn complete_cached_archive_recovers_without_network() {
+    fn archive_recovery_uses_verified_cache_without_network() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let archive = root.join("test.tar.gz");
@@ -5000,6 +5000,25 @@ mod tests {
         publish(root, &f, &part, &|| false, &|_| {}, 0, size).unwrap();
         assert!(archive_installed(root, &f));
         assert_eq!(std::fs::read(root.join("models/test/runtime.dll")).unwrap(), b"verified");
+        assert!(!part.exists());
+    }
+
+    #[test]
+    fn archive_recovery_rejects_corrupt_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let f = FileSpec { url: "https://invalid.example/never-download", dest_rel: "models/test/_runtime.zip",
+            size: 8, sha256: "0000000000000000000000000000000000000000000000000000000000000000", extract: Extract::Flat };
+        let part = part_path(root, &f);
+        std::fs::create_dir_all(part.parent().unwrap()).unwrap();
+        std::fs::write(&part, b"corrupt!").unwrap();
+        std::fs::write(done_manifest_path(&part), []).unwrap();
+        assert!(!cached_archive_complete(root, &f));
+        std::fs::remove_file(done_manifest_path(&part)).unwrap();
+        assert!(cached_archive_complete(root, &f));
+        let error = publish(root, &f, &part, &|| false, &|_| {}, 0, f.size).unwrap_err();
+        assert_eq!(error.code, "hash_mismatch");
+        assert!(!archive_installed(root, &f));
         assert!(!part.exists());
     }
 
