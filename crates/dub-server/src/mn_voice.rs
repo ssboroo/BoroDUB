@@ -149,11 +149,12 @@ impl Voice {
             .env("HF_HUB_OFFLINE", "1").env("TRANSFORMERS_OFFLINE", "1")
             .stdin(Stdio::null()).stdout(Stdio::from(file.try_clone().map_err(|e| e.to_string())?))
             .stderr(Stdio::from(file)).spawn().map_err(|e| e.to_string())?;
+        let _tracked = dub_core::proc::track(child.id());
         *self.child.lock().map_err(|e| e.to_string())? = Some(child);
         let status = loop {
             let mut slot = self.child.lock().map_err(|e| e.to_string())?;
             let proc = slot.as_mut().ok_or("Research voice process missing")?;
-            if self.cancelled.load(Ordering::SeqCst) {
+            if self.cancelled.load(Ordering::SeqCst) || crate::jobs::check_cancelled().is_err() {
                 let _ = proc.kill();
                 let _ = proc.wait();
                 slot.take();

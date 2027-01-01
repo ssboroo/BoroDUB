@@ -38,7 +38,7 @@ def make_bank(models, voices, device="cpu", count=2):
                 except (OSError, ValueError):
                     pass
                 suffix += 1
-                name = f"{base} ({suffix})"
+                name = f"{base} - {suffix}"
             else:
                 print("Creating:", name, flush=True)
                 torch.manual_seed(seed + i * 37)

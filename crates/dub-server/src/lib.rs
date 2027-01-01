@@ -588,6 +588,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/voices/mn-status", get(mn_voice_status))
         .route("/voices/mn-install", post(mn_voice_install))
         .route("/voices/mn-presets", post(mn_voice_presets))
+        .route("/voices/mn-preview", get(mn_voice_preview_file).post(mn_voice_preview))
         .route("/voices/download-pack", post(voices_download_pack))
         .route("/voices/catalog", get(voices_catalog))
         .route("/voices/sample", get(voice_sample))
@@ -1221,6 +1222,44 @@ async fn mn_voice_presets(State(st): State<AppState>, Json(body): Json<Value>) -
         Ok(job_id) => Json(json!({"job_id":job_id})).into_response(),
         Err(e) => enqueue_error(e),
     }
+}
+
+async fn mn_voice_preview(State(st): State<AppState>, Json(body): Json<Value>) -> Response {
+    let engine = body.get("engine").and_then(Value::as_str).unwrap_or("").to_owned();
+    let name = body.get("voice").and_then(Value::as_str).unwrap_or("").to_owned();
+    if !mn_voice::is_engine(&engine) { return (StatusCode::BAD_REQUEST,"Unknown model").into_response(); }
+    let (repo, models, voices) = (st.repo_root.clone(), st.models_root.clone(), st.voices_dir.clone());
+    let job: jobs::JobFn = Box::new(move |progress| {
+        crate::tts_host::unload(); crate::acpp::stop();
+        let (reference, transcript) = if engine == "omnivoice-khalkha" { (String::new(), String::new()) }
+        else {
+            if !name.starts_with("Rainy MN ") || sanitize_voice_name(&name) != name { return Err("Create or select a synthetic Mongolian reference first".into()); }
+            let card: Value = serde_json::from_str(&std::fs::read_to_string(voices.join(format!("{name}.json"))).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            if card["source"] != "rainydub-synthetic-mn" { return Err("Select a synthetic Mongolian reference".into()); }
+            let path = voices.join(format!("{name}.wav"));
+            let transcript = std::fs::read_to_string(voices.join(format!("{name}.txt"))).map_err(|e| e.to_string())?;
+            (path.to_string_lossy().into_owned(), transcript)
+        };
+        progress(json!({"stage":"tts","msg":"Mongolian voice preview"}));
+        let voice = mn_voice::Voice::load(&repo,&models,&engine,"mn")?;
+        let (samples, rate) = voice.speak("Монгол хэлээр ярьж байна. Танд энэ өдрийн мэнд хүргэе.", "mn", &reference, Some(&transcript), r#"{"seed":7}"#)?;
+        let dir = models.join("mn-research/previews");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let wav = dir.join(format!("{engine}.wav"));
+        wavio::write_mono_f32(&wav,&samples,rate as u32)?;
+        Ok(json!({"engine":engine}))
+    });
+    match st.jobs.enqueue(jobs::JobMeta::new(jobs::JobKind::VoicesPack,None),job).await {
+        Ok(job_id) => Json(json!({"job_id":job_id})).into_response(),
+        Err(e) => enqueue_error(e),
+    }
+}
+async fn mn_voice_preview_file(State(st): State<AppState>, Query(q): Query<HashMap<String,String>>, req: axum::http::Request<axum::body::Body>) -> Response {
+    let engine = q.get("engine").map(String::as_str).unwrap_or("");
+    if !mn_voice::is_engine(engine) { return (StatusCode::BAD_REQUEST,"Unknown model").into_response(); }
+    let path = st.models_root.join("mn-research/previews").join(format!("{engine}.wav"));
+    if !path.is_file() { return (StatusCode::NOT_FOUND,"Generate a preview first").into_response(); }
+    serve_file_range(&path,req,None).await
 }
 
 async fn voices_list(State(st): State<AppState>) -> Json<Value> {

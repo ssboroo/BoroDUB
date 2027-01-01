@@ -39,6 +39,11 @@ def main():
         subprocess.run([str(python),"-I",str(tools/"mn_tts_worker.py"),
                         "--request",str(req),"--models",str(models),"--output",str(out/(engine+".wav"))],check=True)
         print("Generated non-silent WAV:",engine,flush=True)
+    subprocess.run([str(omni),"-I",str(tools/"create_mn_voices.py"),"--models",str(models),"--voices",str(out/"voice-bank"),"--device","cpu"],check=True)
+    samples = list((out/"voice-bank").glob("*.wav"))
+    if len(samples) != 4:
+        raise RuntimeError(f"Expected four selectable reference voices, got {len(samples)}")
+    print("Four selectable Mongolian reference voices created",flush=True)
     print("Actual synthesis smoke only; native listening still required.",flush=True)
 
 if __name__=="__main__":
