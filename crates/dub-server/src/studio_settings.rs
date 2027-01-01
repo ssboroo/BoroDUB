@@ -119,7 +119,7 @@ impl Default for LaunchDefaults {
             tr_style: TrStyle::Normal,
             tr_style_custom: String::new(),
             sub_blur: true,
-            keep_orig: false,
+            keep_orig: true,
             container: Container::Mp4,
             voice_src: VoiceSource::Clone,
             voice_slots_m: Vec::new(),

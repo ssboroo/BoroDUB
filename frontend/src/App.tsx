@@ -1056,7 +1056,7 @@ function DropZone() {
   // Блюр-подложка под сожжёнными субтитрами — опция (не всем нужна), дефолт ВКЛ; патчится в проект после analyze.
   const [subBlur, setSubBlur] = useState(true);
   const setSubBlurSaved = (v: boolean) => { setSubBlur(v); saveLaunch({ sub_blur: v }); };
-  const [keepOrig, setKeepOrig] = useState(false);
+  const [keepOrig, setKeepOrig] = useState(true);
   const [container, setContainer] = useState<LaunchDefaults["container"]>("mp4");
   const setKeepOrigSaved = (v: boolean) => { setKeepOrig(v); saveLaunch({ keep_orig: v }); };
   const setContainerSaved = (v: LaunchDefaults["container"]) => { setContainer(v); saveLaunch({ container: v }); };
@@ -1193,7 +1193,7 @@ function DropZone() {
       await prepareLocalDub();
       const { project_id: pid } = await api.createProject(input, null);
       s.setPid(pid);
-      const analysis = await api.analyze(pid, "mn", "dub", "auto", "translate", "", true, false);
+      const analysis = await api.analyze(pid, "mn", "dub", "auto", "translate", "", true, false, false, "", false, "", "auto", false, { keepOriginal: { container: "mp4" } });
       const result = await watchWithResume(pid, "analyze", analysis.job_id);
       reportVoiceSlots((result as AnalyzeResult).post.voice_slots);
       s.setProject(await api.getProject(pid));
@@ -3999,6 +3999,25 @@ function Editor() {
                 <span className="block text-[10px] text-[var(--color-muted)] leading-snug mt-0.5">{t("voice.loudnessHint")}</span>
               </span>
             </label>
+            {!((p.meta.width || 0) <= 0 || (p.meta.height || 0) <= 0) && (p.mode === "dub" || p.mode === "voiceover") && (
+              <label className="mt-3 flex items-start gap-2 text-[11px] cursor-pointer">
+                <input type="checkbox" checked={p.audio.keep_original_track ?? false}
+                  disabled={regenId !== null || rendering}
+                  onChange={async (e) => {
+                    const checked = e.target.checked;
+                    try {
+                      const cur = useStore.getState().project;
+                      if (!cur) return;
+                      pushHistory(cur);
+                      setProject(await api.putProject(pid, { ...cur, audio: { ...cur.audio, keep_original_track: checked } }));
+                      setRendered(false);
+                      bump();
+                    } catch (err) { await surfaceErr(err); }
+                  }}
+                  className="mt-0.5 accent-[var(--color-accent)]" />
+                <span>{t("keepOrig.label")}<span className="block text-[10px] text-[var(--color-muted)]">{t("keepOrig.hint")}</span></span>
+              </label>
+            )}
             {p.mode === "voiceover" && (   // закадровый: громкость ОРИГИНАЛЬНОЙ дорожки под переводом (0 = в полную силу, ниже = тише)
               <div className="mt-3">
                 <div className="flex items-center justify-between text-[11px] mb-1">

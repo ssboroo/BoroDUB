@@ -594,7 +594,21 @@ pub fn mux_multitrack(
         args.push(OsStr::new("+faststart"));
     }
     args.push(out.as_os_str());
-    run_ff(&args)
+    match run_ff(&args) {
+        Ok(()) => Ok(()),
+        Err(copy_error) => {
+            crate::jobs::check_cancelled()?;
+            // An audio codec legal in the source (e.g. MKV) may not be
+            // legal in MP4. Preserve both audio streams even in that case.
+            let codec_index = args.iter().position(|v| *v == OsStr::new("-c:a:1"))
+                .ok_or_else(|| copy_error.clone())? + 1;
+            args[codec_index] = OsStr::new("aac");
+            let end = args.len() - 1;
+            args.splice(end..end, [OsStr::new("-b:a:1"), OsStr::new("256k")]);
+            tracing::warn!("Original audio stream copy failed; retrying with AAC: {copy_error}");
+            run_ff(&args).map_err(|e| format!("Original copy: {copy_error}; AAC fallback: {e}"))
+        }
+    }
 }
 
 /// Ремукс лёгкого playable output.mp4 из мультитрек-mkv (#116): видео + ПЕРВАЯ (дубляж) дорожка, copy
@@ -990,6 +1004,53 @@ mod lossless_tests {
         assert_eq!(spec.sample_format, hound::SampleFormat::Float);
         assert_eq!(spec.sample_rate, 44_100, "loudnorm без явной частоты отдаёт 192 кГц");
         assert!(s.iter().all(|v| v.abs() <= 1.0));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn audio_preservation_keeps_source_in_pauses() {
+        let d = tmp("source_preservation");
+        let voice = d.join("voice.wav");
+        let source = d.join("source.wav");
+        let mixed = d.join("mixed.wav");
+        // No synthesized voice; the envelope still exercises the source bed.
+        sine_wav(&voice, 44_100, 1, 0.0, 4.0);
+        sine_wav(&source, 44_100, 2, 0.4, 4.0);
+        mix_env_db(&voice, &source, &[SpeechBlock { start: 1.0, end: 2.0 }], -12.0, &mixed).unwrap();
+        let (spec, samples) = read(&mixed);
+        let peak = |a: f64, b: f64| {
+            let scale = spec.sample_rate as f64 * spec.channels as f64;
+            samples[(a * scale) as usize..(b * scale) as usize].iter()
+                .fold(0.0f32, |p, v| p.max(v.abs()))
+        };
+        assert!(peak(0.0, 0.3) > 0.35);
+        assert!(peak(1.3, 1.7) > 0.08 && peak(1.3, 1.7) < 0.13);
+        assert!(peak(3.5, 3.9) > 0.35);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn audio_preservation_exports_two_audio_tracks() {
+        let d = tmp("two_audio_tracks");
+        let original = d.join("original.mkv");
+        let dub = d.join("dub.wav");
+        let out = d.join("result.mp4");
+        run_ff(&[
+            OsStr::new("-y"), OsStr::new("-f"), OsStr::new("lavfi"),
+            OsStr::new("-i"), OsStr::new("color=c=black:s=128x96:r=10:d=1"),
+            OsStr::new("-f"), OsStr::new("lavfi"), OsStr::new("-i"),
+            OsStr::new("sine=frequency=440:duration=1"),
+            OsStr::new("-c:v"), OsStr::new("mpeg4"),
+            OsStr::new("-c:a"), OsStr::new("pcm_s16le"), original.as_os_str()
+        ]).unwrap();
+        sine_wav(&dub, 44_100, 1, 0.2, 1.0);
+        mux_multitrack(&original, &dub, &original, &out, "mon", "eng", "Mongolian", "Original").unwrap();
+        let probe = dub_core::proc::host_command(dub_core::proc::ffprobe())
+            .args(["-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_name", "-of", "json"])
+            .arg(&out).output().unwrap();
+        assert!(probe.status.success());
+        let streams: serde_json::Value = serde_json::from_slice(&probe.stdout).unwrap();
+        assert_eq!(streams["streams"].as_array().unwrap().len(), 2);
         let _ = std::fs::remove_dir_all(&d);
     }
 

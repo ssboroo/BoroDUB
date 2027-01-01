@@ -360,7 +360,7 @@ pub fn run(
     emit(progress, "mux", &t!("render-muxing"));
     // Экспорт с ОРИГИНАЛЬНОЙ дорожкой (#113): дубляж (default, 1-я) + оригинал (2-я). Только dub/voiceover
     // (в nodub/transcribe оригинал уже основной — вторая дорожка ни к чему). Контейнер mp4|mkv из настроек.
-    // Выход — output.<container>; при ошибке мультитрек-mux — фолбэк на обычный одинодорожечный mux.
+    // When requested, the original track must not be silently dropped on a mux failure.
     let mut out_path = paths.output.clone();
     // voiceover тоже может нести оригинал 2-й дорожкой: 1-я = микс (перевод поверх приглушённого ориг.),
     // 2-я = ЧИСТЫЙ оригинал без перевода — своя ценность, НЕ дубль (бай-дизайн). Требует аудио в источнике.
@@ -382,17 +382,14 @@ pub fn run(
         let orig_title = t!("render-track-original", lang = lang_display(src_code));
         emit(progress, "mux", &t!("render-two-tracks", dub = dub_title.clone(), original = orig_title.clone(), container = container.to_string()),
         );
-        match media::mux_multitrack(
+        // Try copying the original first, then encoding it to AAC when the
+        // source codec cannot be stored in the chosen container. Do not return
+        // an apparently successful export with the requested audio track missing.
+        media::mux_multitrack(
             &captioned, &new_audio, &paths.input, &out_path,
             dub_lang, orig_lang, &dub_title, &orig_title,
-        ) {
-            Ok(()) => muxed = true,
-            Err(e) => {
-                emit(progress, "mux", &t!("render-multitrack-failed", error = e.to_string()),
-                );
-                out_path = paths.output.clone();
-            }
-        }
+        ).map_err(|e| format!("Original audio track could not be preserved: {e}"))?;
+        muxed = true;
     }
     if !muxed {
         if is_dub || new_audio != paths.input {
@@ -3154,12 +3151,19 @@ fn build_dub_pass(
     )?;
 
     // 6) свести дорожку.
-    let mixed = if voiceover {
+    let mixed = if voiceover || (keep_music && instrumental.is_none()) {
         // Закадровый (UN-style voice-over): оригинал ЗВУЧИТ ПОЛНЫМ между репликами перевода (слышно
         // исходного спикера/эмоцию) и ДИНАМИЧЕСКИ приглушается на voiceover_gain_db ПОД переводом,
         // восстанавливаясь после — best-practice (IVA/Wikipedia). Прежде оригинал давился ПЛОСКО на всю
         // дорожку (−12 дБ навсегда, в т.ч. в паузах) — «странная настройка», оригинал не поднимался.
-        let duck_db = proj.audio.voiceover_gain_db.clamp(VOICEOVER_DUCK_MIN_DB, 0.0);
+        // If background preservation was requested but separation is unavailable,
+        // keep the complete source mix rather than replacing music/SFX with silence.
+        // This fallback is voice-over, not isolated dialogue replacement.
+        let duck_db = if voiceover {
+            proj.audio.voiceover_gain_db.clamp(VOICEOVER_DUCK_MIN_DB, 0.0)
+        } else {
+            -12.0
+        };
         emit(progress, "mix", &t!(
             "render-voiceover-envelope", db = format!("{duck_db:+.1}"),
             blocks = speech_blocks.len()));

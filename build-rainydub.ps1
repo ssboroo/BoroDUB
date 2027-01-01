@@ -18,6 +18,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Windows DLL replacement regression tests failed' }
 } finally { if (Test-Path $lockTestBin) { Remove-Item $lockTestBin } }
 Invoke-Checked cargo @('test','-p','dub-server','--lib','archive_recovery_','--','--nocapture')
+if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) { Invoke-Checked choco @('install','ffmpeg','-y','--no-progress') }
+Invoke-Checked cargo @('test','-p','dub-server','--lib','audio_preservation_','--','--nocapture')
 Push-Location frontend
 try {
     Invoke-Checked npm.cmd @('ci')
