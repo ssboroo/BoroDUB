@@ -64,16 +64,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.12'
+          python-version: '3.11'
       - name: Validate research voice adapter
         run: python -m unittest discover -s scripts -p test_mn_tts_worker.py
-      - name: Check PowerShell setup syntax
+      - name: Test voice setup in Windows PowerShell 5.1
+        shell: powershell
+        run: ./scripts/test_mn_tts_setup.ps1
+      - name: Test voice setup in PowerShell 7
         shell: pwsh
-        run: |
-          $tokens = $null
-          $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path scripts/install_mn_tts.ps1), [ref]$tokens, [ref]$errors) | Out-Null
-          if ($errors.Count -gt 0) { $errors | Write-Error; exit 1 }
+        run: ./scripts/test_mn_tts_setup.ps1
 
   research-voice-synthesis:
     runs-on: windows-latest

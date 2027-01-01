@@ -5,6 +5,7 @@
 - Stage automatic video imports for voice selection before starting. Preserve the chosen installed engine and original audio track.
 - Fix two-track AAC encoding channel layouts and refine the application header icon.
 - CI validates the bootstrap script, actual local synthesis and creation of the voice bank.
+- Harden Windows PowerShell native process handling, repair incomplete Python environments, verify CPU/CUDA tensor execution and mark the voice runtime ready only after successful dependency and import checks. Regression tests cover both PowerShell 5.1 and 7.
 
 ## 2027-01-01 — 4.7.3 (original audio preservation)
 

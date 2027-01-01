@@ -19,7 +19,11 @@ pub fn installed(repo: &Path, models: &Path, id: &str) -> bool {
         "kitten-mn" => root.join("kitten-teacher/code/infer.py").is_file() && root.join("kitten-teacher/rainydub-model.json").is_file() && root.join("StyleTTS2").is_dir(),
         _ => false,
     };
-    weights && tools.join(runtime_name(id)).join("Scripts/python.exe").is_file() && tools.join("mn_tts_worker.py").is_file()
+    // A successful bootstrap writes this marker only after the actual tensor and import checks.
+    let runtime = tools.join(runtime_name(id));
+    let verified = std::fs::read_to_string(runtime.join("rainydub-device.txt"))
+        .is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "cpu" | "cuda"));
+    weights && verified && runtime.join("Scripts/python.exe").is_file() && tools.join("mn_tts_worker.py").is_file()
 }
 pub fn status(repo: &Path, models: &Path) -> serde_json::Value {
     serde_json::json!({"supported":cfg!(windows),"engines":ENGINES.map(|id| {
