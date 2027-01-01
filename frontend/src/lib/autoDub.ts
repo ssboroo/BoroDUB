@@ -24,7 +24,7 @@ export function localPlan(status: Pick<SetupStatus, "components" | "gpu">, vram:
   };
 }
 
-export async function prepareLocalDub(installMessage = "Mongolian voice model is not installed") {
+export async function prepareLocalDub(installMessage: string) {
   const [status, {hardware}] = await Promise.all([api.setupStatus(), api.hwPresets()]);
   const plan = localPlan(status, hardware.totalVramGb);
   const current = (await api.capabilities()).selection;

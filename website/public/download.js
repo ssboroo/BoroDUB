@@ -4,7 +4,7 @@
   const link = document.getElementById("installer-link");
   const checksum = document.getElementById("checksum-link");
   const heading = document.getElementById("download-version");
-  const versions = ["4.7.3", "4.7.2", "4.7.1", "4.7.0"];
+  const versions = ["4.7.4", "4.7.3", "4.7.2", "4.7.1", "4.7.0"];
   const name = "RainyDUB-Setup-x64.exe";
   async function find(version) {
     const tag = "v" + version;

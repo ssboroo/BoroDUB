@@ -1164,7 +1164,7 @@ function DropZone() {
   }
 
   async function runAutomatic(input: File) {
-    if (autoBusy.current || !isVideoFile(input)) return;
+    if (autoBusy.current || voiceSetupBusy || !isVideoFile(input)) return;
     autoBusy.current = true;
     srcReq.current = "";
     s.setStage("analyzing");

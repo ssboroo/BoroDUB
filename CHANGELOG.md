@@ -1,3 +1,11 @@
+## 2027-01-01 — 4.7.4 (Mongolian voice studio)
+
+- Install and repair optional Mongolian voice runtimes and weights from the application, with CPU/GPU selection and live setup logs.
+- Generate four synthetic Mongolian reference voices and preview actual model speech. Preserve authorized per-speaker voice selection; Khalkha LoRA remains a single fixed voice.
+- Stage automatic video imports for voice selection before starting. Preserve the chosen installed engine and original audio track.
+- Fix two-track AAC encoding channel layouts and refine the application header icon.
+- CI validates the bootstrap script, actual local synthesis and creation of the voice bank.
+
 ## 2027-01-01 — 4.7.3 (original audio preservation)
 
 - If the dialogue separator is unavailable, preserve the entire original soundtrack under the dub, attenuating it by 12 dB during translated speech rather than dropping music and ambient sound.

@@ -1,3 +1,7 @@
+## In-app installation (4.7.4+)
+
+Open the Mongolian voice panel in the start screen or Settings. Choose an engine and CPU or NVIDIA GPU, then Download/Repair. The app invokes the packaged setup job, installs prerequisites using Windows App Installer (winget) if necessary, and displays the setup log. Internet and adequate storage are required for this first setup. If winget is unavailable, install Python 3.11 x64 and Git manually, then retry. Choose Create four Mongolian voices after OmniVoice is installed; synthetic references can be previewed and assigned to speakers. Khalkha LoRA is a single fixed voice. Only authorized reference voices and noncommercial model use are allowed.
+
 # RainyDUB noncommercial research voices
 
 The application is free, requires no activation and is intended for noncommercial use. The upstream MIT source license remains intact. Model weights have their own CC BY-NC terms: do not use these voices or their generated audio commercially. Credit the model authors; only clone a voice when you have permission and disclose that audio is synthetic.
