@@ -86,7 +86,7 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install the optional CPU research runtime as a user would
-        shell: pwsh
+        shell: powershell
         run: |
           New-Item -ItemType Directory -Force out/voice-smoke/tools/mn-tts | Out-Null
           Copy-Item scripts/mn_tts_worker.py out/voice-smoke/tools/mn-tts/
