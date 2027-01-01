@@ -1,3 +1,10 @@
+## 2027-01-01 — 4.7.3 (original audio preservation)
+
+- If the dialogue separator is unavailable, preserve the entire original soundtrack under the dub, attenuating it by 12 dB during translated speech rather than dropping music and ambient sound.
+- Automatic Mongolian video dubbing retains the original as a second audio track; enable the same option by default for new manual projects and expose it in the editor for existing projects.
+- Retry two-track exports with AAC for the original audio if copying its source codec fails. Report errors instead of silently omitting the requested second track.
+- Run actual FFmpeg audio-preservation regression tests during Windows installer CI.
+
 ## 2027-01-01 — 4.7.2 (archive recovery)
 
 - Finish fully downloaded, checksum-verified CUDA, cuDNN and ONNX Runtime archives before the Windows service loads GPU libraries.
